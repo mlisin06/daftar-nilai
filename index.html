@@ -413,6 +413,10 @@ let cloudCache = {};
 let activeRealtimeRef = null;
 let activeRealtimeKey = null;
 
+function sanitizeFirebasePathSegment(str) {
+    return String(str ?? '').trim().replace(/[.#$\[\]]/g, '-').replace(/\s+/g, '_');
+}
+
 function setFirebaseStatus(text, isError = false) {
     const el = document.getElementById('firebaseStatus');
     if (!el) return;
@@ -579,17 +583,21 @@ function pindahCepatKelas(targetKelas) {
     document.getElementById('kelas').value = targetKelas;
     updateFaseInfo();
 
-    const mapel = document.getElementById('mapel').value;
-    const tp = document.getElementById('tp').value.replace('/', '-');
-    const sem = document.getElementById('semester').value;
-    const key = `DN_${mapel}_Kls${targetKelas}_${tp}_${sem}`;
+    const searchBox = document.getElementById('searchBox');
+    if (searchBox) searchBox.value = '';
+
+    const key = getKey();
     const entries = getAllCombinedEntries();
 
     if (entries[key]) {
         muatMapel(key);
     } else {
+        dataSiswa = [];
+        jumlahMateri = 3;
+        materiList = ["Materi 1", "Materi 2", "Materi 3"];
+        isDataChanged = false;
         attachRealtimeListener(key);
-        hitungSemua();
+        renderAll();
     }
     document.getElementById('quickKelas').value = "";
 }
@@ -620,10 +628,12 @@ function salinSiswaDariKey(key) {
     const entries = getAllCombinedEntries();
     const item = entries[key] ? entries[key].data : null;
     if (!item || !Array.isArray(item.dataSiswa)) return;
+    const searchBox = document.getElementById('searchBox');
+    if (searchBox) searchBox.value = '';
     dataSiswa = item.dataSiswa.map(s => ({
         nisn: s.nisn || '',
         nama: s.nama || '',
-        lp: s.lp || 'L',
+        lp: (s.lp || 'L').trim().toUpperCase(),
         nilai: Array(jumlahMateri).fill(null),
         sas: null
     }));
@@ -724,10 +734,10 @@ function renderHeader() {
 function renderBody() {
     const tbody = document.getElementById('tbodyNilai');
     tbody.innerHTML = '';
-    const query = (document.getElementById('searchBox') ? document.getElementById('searchBox').value.toLowerCase() : '');
+    const query = (document.getElementById('searchBox') ? document.getElementById('searchBox').value.toLowerCase().trim() : '');
 
     dataSiswa.forEach((siswa, index) => {
-        if (query && !siswa.nama.toLowerCase().includes(query) && !siswa.nisn.includes(query)) return;
+        if (query && !String(siswa.nama || '').toLowerCase().includes(query) && !String(siswa.nisn || '').toLowerCase().includes(query)) return;
 
         let nilaisTd = '';
         for (let i = 0; i < jumlahMateri; i++) {
@@ -741,7 +751,7 @@ function renderBody() {
                 <td><input type="text" class="cell-inp" value="${index + 1}" readonly></td>
                 <td><input type="text" class="cell-inp" value="${escapeAttr(siswa.nisn || '')}" oninput="dataSiswa[${index}].nisn=this.value; isDataChanged=true;"></td>
                 <td class="text-left"><input type="text" class="cell-inp nama-inp" value="${escapeAttr(siswa.nama || '')}" oninput="dataSiswa[${index}].nama=this.value; isDataChanged=true;"></td>
-                <td><input type="text" class="cell-inp" value="${escapeAttr(siswa.lp || '')}" oninput="dataSiswa[${index}].lp=this.value; isDataChanged=true;"></td>
+                <td><input type="text" class="cell-inp" value="${escapeAttr(siswa.lp || '')}" oninput="dataSiswa[${index}].lp=this.value.trim().toUpperCase(); this.value=dataSiswa[${index}].lp; isDataChanged=true; hitungSemua();"></td>
                 ${nilaisTd}
                 <td class="cell-akhir-sumatif" style="font-weight:bold; background:var(--bg-panel);">-</td>
                 <td><input type="number" class="cell-inp val-sas" value="${siswa.sas !== null && siswa.sas !== undefined ? siswa.sas : ''}" min="0" max="100" oninput="updateDataSiswa(${index})" onpaste="handlePasteSas(event, ${index})"></td>
@@ -870,8 +880,9 @@ function hitungSemua() {
     let sumatifUnderKkm = Array(jumlahMateri).fill(0);
 
     dataSiswa.forEach((siswa, index) => {
-        if (siswa.lp === 'L') countL++;
-        if (siswa.lp === 'P') countP++;
+        const genderNorm = String(siswa.lp || '').trim().toUpperCase();
+        if (genderNorm === 'L') countL++;
+        if (genderNorm === 'P') countP++;
 
         const tr = document.querySelector(`tr[data-siswa-index="${index}"]`);
         if (!tr) return;
@@ -1152,11 +1163,20 @@ function cetakSemuaSlip() {
 
 function tambahMateri() { isDataChanged = true; jumlahMateri++; materiList.push(`Materi ${jumlahMateri}`); dataSiswa.forEach(s => s.nilai.push(null)); renderAll(); }
 function hapusMateri() { if (jumlahMateri <= 1) return; isDataChanged = true; jumlahMateri--; materiList.pop(); dataSiswa.forEach(s => s.nilai.pop()); renderAll(); }
-function tambahSiswa() { isDataChanged = true; dataSiswa.push({ nisn: "", nama: "", lp: "L", nilai: Array(jumlahMateri).fill(null), sas: null }); renderBody(); hitungSemua(); }
+function tambahSiswa() {
+    const searchBox = document.getElementById('searchBox');
+    if (searchBox) searchBox.value = '';
+    isDataChanged = true;
+    dataSiswa.push({ nisn: "", nama: "", lp: "L", nilai: Array(jumlahMateri).fill(null), sas: null });
+    renderBody();
+    hitungSemua();
+}
 function hapusSiswa(index) { if (confirm("Hapus data siswa ini?")) { isDataChanged = true; dataSiswa.splice(index, 1); renderBody(); hitungSemua(); } }
 
 function lembarBaru() {
     if (confirm("Buat lembar kerja baru? Pastikan data yang ada sudah disimpan.")) {
+        const searchBox = document.getElementById('searchBox');
+        if (searchBox) searchBox.value = '';
         dataSiswa = [];
         jumlahMateri = 3;
         materiList = ["Materi 1", "Materi 2", "Materi 3"];
@@ -1168,15 +1188,35 @@ function lembarBaru() {
 function bukaModalImpor() { document.getElementById('modalImpor').style.display = 'flex'; }
 function tutupModalImpor() { document.getElementById('modalImpor').style.display = 'none'; }
 function prosesImporMassal() {
-    const raw = document.getElementById('txtImpor').value.trim();
+    const raw = document.getElementById('txtImpor').value.replace(/\r/g, '').trim();
     if (!raw) return tutupModalImpor();
+    const searchBox = document.getElementById('searchBox');
+    if (searchBox) searchBox.value = '';
+
+    let added = 0;
     raw.split('\n').forEach(line => {
+        if (!line.trim()) return;
         const parts = line.split('\t');
-        if (parts.length >= 2) dataSiswa.push({ nisn: parts[0].trim(), nama: parts[1].trim(), lp: parts[2]?parts[2].trim().toUpperCase():'L', nilai: Array(jumlahMateri).fill(null), sas: null });
+        const nisnVal = (parts[0] || '').trim();
+        const namaVal = (parts[1] || '').trim();
+        const lpVal = parts[2] ? parts[2].trim().toUpperCase() : 'L';
+        if (namaVal || nisnVal) {
+            dataSiswa.push({
+                nisn: nisnVal,
+                nama: namaVal,
+                lp: lpVal === 'P' ? 'P' : 'L',
+                nilai: Array(jumlahMateri).fill(null),
+                sas: null
+            });
+            added++;
+        }
     });
     document.getElementById('txtImpor').value = '';
     isDataChanged = true;
-    renderBody(); hitungSemua(); tutupModalImpor();
+    renderBody();
+    hitungSemua();
+    tutupModalImpor();
+    if (added > 0) alert(`${added} baris data siswa ditambahkan ke tabel. Klik "Simpan Mapel" untuk menyimpan.`);
 }
 
 function importXLSXFile(e) {
@@ -1188,6 +1228,8 @@ function importXLSXFile(e) {
         const ws = wb.Sheets[wb.SheetNames[0]];
         const data = XLSX.utils.sheet_to_json(ws, { header: 1 });
         if (data.length > 4) {
+            const searchBox = document.getElementById('searchBox');
+            if (searchBox) searchBox.value = '';
             const hasilImpor = [];
             for (let i = 4; i < data.length; i++) {
                 const row = data[i];
@@ -1205,10 +1247,11 @@ function importXLSXFile(e) {
                         ? parseFloat(rawSas)
                         : null;
 
+                    const lpClean = String(row[4] || 'L').trim().toUpperCase();
                     hasilImpor.push({
                         nisn: String(row[2] || '').trim(),
                         nama: String(row[3]).trim(),
-                        lp: String(row[4] || 'L').trim().toUpperCase(),
+                        lp: lpClean === 'P' ? 'P' : 'L',
                         nilai: nilaiSumatif,
                         sas: sasVal
                     });
@@ -1241,7 +1284,13 @@ function checkStorageUsage() {
     } catch (e) {}
 }
 
-function getKey() { return `DN_${document.getElementById('mapel').value}_Kls${document.getElementById('kelas').value}_${document.getElementById('tp').value.replace('/','-')}_${document.getElementById('semester').value}`; }
+function getKey() {
+    const mapelSeg = sanitizeFirebasePathSegment(document.getElementById('mapel').value);
+    const kelasSeg = sanitizeFirebasePathSegment(document.getElementById('kelas').value);
+    const tpSeg = sanitizeFirebasePathSegment(document.getElementById('tp').value.replace('/', '-'));
+    const semSeg = sanitizeFirebasePathSegment(document.getElementById('semester').value);
+    return `DN_${mapelSeg}_Kls${kelasSeg}_${tpSeg}_${semSeg}`;
+}
 
 function simpanData() {
     const key = getKey();
@@ -1340,6 +1389,8 @@ function muatMapel(key) {
     const entries = getAllCombinedEntries();
     const item = entries[key] ? entries[key].data : null;
     if (!item) return;
+    const searchBox = document.getElementById('searchBox');
+    if (searchBox) searchBox.value = '';
     applyPayloadToForm(item);
     attachRealtimeListener(key);
     tutupModalTersimpan();
