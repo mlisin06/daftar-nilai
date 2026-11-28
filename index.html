@@ -213,16 +213,16 @@
                 <td style="width: 110px;">Nama Sekolah</td><td style="width: 10px;">:</td>
                 <td style="width: 25%;"><input type="text" id="namaSekolah" value="SDN 03 Limbangan" oninput="isDataChanged=true;"></td>
                 <td style="width: 110px; padding-left: 15px;">Mata Pelajaran</td><td style="width: 10px;">:</td>
-                <td style="width: 25%;"><input type="text" id="mapel" value="PAIBP" oninput="hitungSemua()"></td>
+                <td style="width: 25%;"><input type="text" id="mapel" value="PAIBP" oninput="attachRealtimeListener(getKey()); hitungSemua();"></td>
                 <td style="width: 70px; padding-left: 15px;">Kelas</td><td style="width: 10px;">:</td>
-                <td><input type="text" id="kelas" value="6" oninput="updateFaseInfo(); hitungSemua();"></td>
+                <td><input type="text" id="kelas" value="5" oninput="updateFaseInfo(); attachRealtimeListener(getKey()); hitungSemua();"></td>
             </tr>
             <tr>
                 <td>Tahun Pelajaran</td><td>:</td>
-                <td><input type="text" id="tp" value="2026/2027" oninput="hitungSemua()"></td>
+                <td><input type="text" id="tp" value="2026/2027" oninput="attachRealtimeListener(getKey()); hitungSemua();"></td>
                 <td style="padding-left: 15px;">Semester</td><td>:</td>
                 <td>
-                    <select id="semester" onchange="hitungSemua()">
+                    <select id="semester" onchange="attachRealtimeListener(getKey()); hitungSemua()">
                         <option value="GANJIL">GANJIL</option>
                         <option value="GENAP">GENAP</option>
                     </select>
@@ -459,6 +459,13 @@ function initFirebaseRealtime() {
                     } catch (e) {}
                 }
             });
+            if (!isDataChanged) {
+                const curKey = getKey();
+                const entries = getAllCombinedEntries();
+                if (entries[curKey]) {
+                    applyPayloadToForm(entries[curKey].data);
+                }
+            }
         }, () => {
             setFirebaseStatus('☁️ Firebase: Cek Rules', true);
         });
@@ -470,6 +477,7 @@ function initFirebaseRealtime() {
 
 function attachRealtimeListener(key) {
     if (!firebaseReady || !db || !key) return;
+    if (activeRealtimeRef && activeRealtimeKey === key) return;
     if (activeRealtimeRef) {
         activeRealtimeRef.off();
         activeRealtimeRef = null;
@@ -501,12 +509,15 @@ function getAllCombinedEntries() {
         const k = localStorage.key(i);
         if (k && k.startsWith('DN_')) {
             try {
-                combined[k] = { data: JSON.parse(localStorage.getItem(k)), source: 'Lokal' };
+                const parsed = JSON.parse(localStorage.getItem(k));
+                if (parsed && typeof parsed === 'object') {
+                    combined[k] = { data: parsed, source: 'Lokal' };
+                }
             } catch (e) {}
         }
     }
     Object.keys(cloudCache).forEach((k) => {
-        if (k.startsWith('DN_') && cloudCache[k]) {
+        if (k.startsWith('DN_') && cloudCache[k] && typeof cloudCache[k] === 'object') {
             combined[k] = { data: cloudCache[k], source: 'Cloud' };
         }
     });
@@ -540,12 +551,8 @@ const PRESET_TP = {
 };
 
 let jumlahMateri = 3;
-let materiList = ["Operasi Hitung", "Geometri", "Pengukuran"];
-let dataSiswa = [
-    { nisn: "00123456", nama: "Ahmad Dahlan", lp: "L", nilai: [85, 90, 65], sas: 80 },
-    { nisn: "00123457", nama: "Siti Nurhaliza", lp: "P", nilai: [88, 92, 78], sas: 85 },
-    { nisn: "00123458", nama: "Budi Santoso", lp: "L", nilai: [70, 75, 60], sas: 72 }
-];
+let materiList = ["Materi 1", "Materi 2", "Materi 3"];
+let dataSiswa = [];
 let isDataChanged = false;
 let legerExportRows = [];
 let legerExportHeaders = [];
@@ -586,32 +593,42 @@ function updateFaseInfo() {
 }
 
 function findMatchingKeyForClass(targetKelas) {
-    const curMapel = document.getElementById('mapel').value.trim().toUpperCase();
-    const curTp = document.getElementById('tp').value.trim().replace('/', '-').toUpperCase();
-    const curSem = document.getElementById('semester').value.trim().toUpperCase();
+    const curMapelNorm = sanitizeFirebasePathSegment(document.getElementById('mapel').value);
+    const curTpNorm = sanitizeFirebasePathSegment(document.getElementById('tp').value.replace('/', '-'));
+    const curSemNorm = sanitizeFirebasePathSegment(document.getElementById('semester').value);
+    const targetKelasStr = String(targetKelas).trim();
     const entries = getAllCombinedEntries();
+    const allKeys = Object.keys(entries);
 
-    // 1. Coba cari yang paling cocok presisi
-    const exactKey = `DN_${sanitizeFirebasePathSegment(curMapel)}_KLS${targetKelas}_${sanitizeFirebasePathSegment(curTp)}_${sanitizeFirebasePathSegment(curSem)}`;
+    const exactKey = `DN_${curMapelNorm}_KLS${sanitizeFirebasePathSegment(targetKelasStr)}_${curTpNorm}_${curSemNorm}`;
     if (entries[exactKey]) return exactKey;
 
-    // 2. Jika tidak ada, cari data apa saja yang memiliki kelas sama & mapel sama
-    const allKeys = Object.keys(entries);
     for (let k of allKeys) {
         const item = entries[k].data;
-        if (item && String(item.kelas).trim() === String(targetKelas).trim() && String(item.mapel || '').trim().toUpperCase() === curMapel) {
+        if (item && String(item.kelas || '').trim() === targetKelasStr && sanitizeFirebasePathSegment(item.mapel) === curMapelNorm) {
             return k;
         }
     }
 
-    // 3. Cari data apa saja yang memiliki kelas sama
     for (let k of allKeys) {
         const item = entries[k].data;
-        if (item && String(item.kelas).trim() === String(targetKelas).trim()) {
+        if (item && String(item.kelas || '').trim() === targetKelasStr) {
             return k;
         }
     }
     return null;
+}
+
+function resetToEmptyClassSheet(targetKelas) {
+    dataSiswa = [];
+    jumlahMateri = 3;
+    materiList = ["Materi 1", "Materi 2", "Materi 3"];
+    isDataChanged = false;
+    renderAll();
+    attachRealtimeListener(getKey());
+    if (targetKelas) {
+        updateFaseInfo();
+    }
 }
 
 function pindahCepatKelas(targetKelas) {
@@ -625,14 +642,9 @@ function pindahCepatKelas(targetKelas) {
     const matchedKey = findMatchingKeyForClass(targetKelas);
 
     if (matchedKey) {
-        muatMapel(matchedKey);
+        muatMapel(matchedKey, true);
     } else {
-        dataSiswa = [];
-        jumlahMateri = 3;
-        materiList = ["Materi 1", "Materi 2", "Materi 3"];
-        isDataChanged = false;
-        renderAll();
-        attachRealtimeListener(getKey());
+        resetToEmptyClassSheet(targetKelas);
     }
     document.getElementById('quickKelas').value = "";
 }
@@ -937,7 +949,7 @@ function hitungSemua() {
             }
         });
 
-        const validNilai = siswa.nilai.filter(v => v !== null && !isNaN(v));
+        const validNilai = (siswa.nilai || []).filter(v => v !== null && !isNaN(v));
         let rerataSumatif = 0;
         if (validNilai.length > 0) rerataSumatif = validNilai.reduce((a, b) => a + b, 0) / validNilai.length;
 
@@ -1344,9 +1356,9 @@ function simpanData() {
         schemaVersion: SCHEMA_VERSION,
         updatedAt: new Date().toISOString(),
         namaSekolah: document.getElementById('namaSekolah').value,
-        mapel: document.getElementById('mapel').value,
-        tp: document.getElementById('tp').value,
-        kelas: document.getElementById('kelas').value,
+        mapel: document.getElementById('mapel').value.trim(),
+        tp: document.getElementById('tp').value.trim(),
+        kelas: String(document.getElementById('kelas').value || '').trim(),
         semester: document.getElementById('semester').value,
         kkm: document.getElementById('kkm').value,
         bobot: document.getElementById('bobot').value,
@@ -1394,9 +1406,10 @@ function bukaModalTersimpan() {
         keys.forEach((k) => {
             const item = entries[k].data;
             const src = entries[k].source;
+            const jmlSiswa = Array.isArray(item.dataSiswa) ? item.dataSiswa.length : 0;
             container.innerHTML += `
                 <div class="saved-row">
-                    <div><strong>${escapeHtml(item.mapel)}</strong> - Kls ${escapeHtml(item.kelas)} (${escapeHtml(item.tp)} / ${escapeHtml(item.semester)}) <span class="src-tag ${src === 'Lokal' ? 'local-only' : ''}">${src}</span></div>
+                    <div><strong>${escapeHtml(item.mapel)}</strong> - Kls ${escapeHtml(item.kelas)} (${jmlSiswa} siswa) (${escapeHtml(item.tp)} / ${escapeHtml(item.semester)}) <span class="src-tag ${src === 'Lokal' ? 'local-only' : ''}">${src}</span></div>
                     <div>
                         <button class="btn btn-blue" onclick="muatMapel('${escapeAttr(k)}')">Buka</button>
                         <button class="btn btn-red" onclick="hapusStorage('${escapeAttr(k)}')">Hapus</button>
@@ -1413,7 +1426,7 @@ function applyPayloadToForm(item) {
     if (item.namaSekolah) document.getElementById('namaSekolah').value = item.namaSekolah;
     document.getElementById('mapel').value = item.mapel;
     document.getElementById('tp').value = item.tp;
-    document.getElementById('kelas').value = item.kelas;
+    document.getElementById('kelas').value = String(item.kelas ?? '');
     document.getElementById('semester').value = item.semester;
     document.getElementById('kkm').value = item.kkm || 75;
     if (item.bobot) document.getElementById('bobot').value = item.bobot;
@@ -1425,22 +1438,24 @@ function applyPayloadToForm(item) {
     if (item.nipGuru) document.getElementById('nipGuru').value = item.nipGuru;
 
     jumlahMateri = item.jumlahMateri || 3;
-    materiList = item.materiList || [];
-    dataSiswa = item.dataSiswa || [];
+    materiList = Array.isArray(item.materiList) && item.materiList.length ? item.materiList : ["Materi 1", "Materi 2", "Materi 3"];
+    dataSiswa = Array.isArray(item.dataSiswa) ? item.dataSiswa : [];
     renderAll();
     isDataChanged = false;
 }
 
-function muatMapel(key) {
+function muatMapel(key, silent = false) {
     const entries = getAllCombinedEntries();
     const item = entries[key] ? entries[key].data : null;
     if (!item) return;
     const searchBox = document.getElementById('searchBox');
     if (searchBox) searchBox.value = '';
     applyPayloadToForm(item);
-    attachRealtimeListener(key);
+    attachRealtimeListener(getKey());
     tutupModalTersimpan();
-    alert(`Berhasil membuka data Mapel ${item.mapel} Kelas ${item.kelas}`);
+    if (!silent) {
+        alert(`Berhasil membuka data Mapel ${item.mapel} Kelas ${item.kelas}`);
+    }
 }
 
 function hapusStorage(key) {
@@ -1449,6 +1464,9 @@ function hapusStorage(key) {
         delete cloudCache[key];
         if (firebaseReady && db) {
             db.ref('daftar_nilai/' + key).remove().catch(() => {});
+        }
+        if (getKey() === key) {
+            resetToEmptyClassSheet(document.getElementById('kelas').value);
         }
         bukaModalTersimpan();
     }
