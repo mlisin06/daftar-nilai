@@ -84,6 +84,8 @@
         .stat-card { background: var(--bg-panel); border: 1px solid #e2e8f0; padding: 10px; border-radius: 6px; text-align: center; }
         .stat-val { font-size: 18px; font-weight: 800; color: #2563eb; }
         body.dark-mode .stat-val { color: #60a5fa; }
+        .stat-sub { font-size: 11px; font-weight: 600; color: #475569; margin-top: 2px; }
+        body.dark-mode .stat-sub { color: #cbd5e1; }
         .stat-lbl { font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase; }
 
         .filter-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap: 10px; flex-wrap: wrap; }
@@ -263,7 +265,11 @@
         <div class="stat-card"><div class="stat-val" id="stRerata">0</div><div class="stat-lbl">Rata-Rata Kelas</div></div>
         <div class="stat-card"><div class="stat-val" id="stMaxMin">0 / 0</div><div class="stat-lbl">Tertinggi / Terendah</div></div>
         <div class="stat-card"><div class="stat-val" id="stTuntas">0%</div><div class="stat-lbl">Ketuntasan (≥ KKM)</div></div>
-        <div class="stat-card"><div class="stat-val" id="stGender">0 L / 0 P</div><div class="stat-lbl">Total Siswa</div></div>
+        <div class="stat-card">
+            <div class="stat-val" id="stTotalSiswa">0 Siswa</div>
+            <div class="stat-sub" id="stGender">0 L / 0 P</div>
+            <div class="stat-lbl">Total Siswa</div>
+        </div>
     </div>
 
     <!-- Filter & Sortir -->
@@ -374,7 +380,7 @@
 <div id="modalImpor" class="modal">
     <div class="modal-box">
         <h3 style="margin-top:0;">📋 Copy-Paste Siswa dari Excel</h3>
-        <p style="font-size:12px; color:#64748b;">Copy kolom <strong>NISN</strong>, <strong>Nama Siswa</strong>, dan <strong>L/P</strong> dari Excel, lalu tempel di bawah ini:</p>
+        <p style="font-size:12px; color:#64748b;">Copy kolom <strong>NISN</strong>, <strong>Nama Siswa</strong>, dan <strong>L/P</strong> dari Excel (atau cukup nama siswa), lalu tempel di bawah ini:</p>
         <textarea id="txtImpor" class="paste-area" placeholder="Contoh:&#10;00123456	Ahmad Dahlan	L&#10;00123457	Siti Nurhaliza	P"></textarea>
         <div style="margin-top:16px; display:flex; justify-content:flex-end; gap:8px;">
             <button class="btn btn-gray" onclick="tutupModalImpor()">Batal</button>
@@ -464,9 +470,10 @@ function initFirebaseRealtime() {
 
 function attachRealtimeListener(key) {
     if (!firebaseReady || !db || !key) return;
-    if (activeRealtimeRef && activeRealtimeKey === key) return;
     if (activeRealtimeRef) {
         activeRealtimeRef.off();
+        activeRealtimeRef = null;
+        activeRealtimeKey = null;
     }
     activeRealtimeKey = key;
     activeRealtimeRef = db.ref('daftar_nilai/' + key);
@@ -596,8 +603,8 @@ function pindahCepatKelas(targetKelas) {
         jumlahMateri = 3;
         materiList = ["Materi 1", "Materi 2", "Materi 3"];
         isDataChanged = false;
-        attachRealtimeListener(key);
         renderAll();
+        attachRealtimeListener(key);
     }
     document.getElementById('quickKelas').value = "";
 }
@@ -951,6 +958,7 @@ function hitungSemua() {
     document.getElementById('stRerata').innerText = countRapor > 0 ? (totRapor / countRapor).toFixed(1) : '0';
     document.getElementById('stMaxMin').innerText = countRapor > 0 ? `${maxRapor} / ${minRapor}` : '0 / 0';
     document.getElementById('stTuntas').innerText = countRapor > 0 ? `${Math.round((countTuntas/countRapor)*100)}%` : '0%';
+    document.getElementById('stTotalSiswa').innerText = `${dataSiswa.length} Siswa`;
     document.getElementById('stGender').innerText = `${countL} L / ${countP} P`;
 
     const rankMap = assignRanks(nilairaporList, rankMode);
@@ -1195,11 +1203,21 @@ function prosesImporMassal() {
 
     let added = 0;
     raw.split('\n').forEach(line => {
-        if (!line.trim()) return;
-        const parts = line.split('\t');
-        const nisnVal = (parts[0] || '').trim();
-        const namaVal = (parts[1] || '').trim();
-        const lpVal = parts[2] ? parts[2].trim().toUpperCase() : 'L';
+        const trimmedLine = line.trim();
+        if (!trimmedLine) return;
+        let parts = trimmedLine.includes('\t') ? trimmedLine.split('\t') : trimmedLine.split(/\s{2,}/);
+        let nisnVal = '';
+        let namaVal = '';
+        let lpVal = 'L';
+
+        if (parts.length >= 2) {
+            nisnVal = (parts[0] || '').trim();
+            namaVal = (parts[1] || '').trim();
+            lpVal = parts[2] ? parts[2].trim().toUpperCase() : 'L';
+        } else {
+            namaVal = trimmedLine;
+        }
+
         if (namaVal || nisnVal) {
             dataSiswa.push({
                 nisn: nisnVal,
