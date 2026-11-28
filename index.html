@@ -420,7 +420,7 @@ let activeRealtimeRef = null;
 let activeRealtimeKey = null;
 
 function sanitizeFirebasePathSegment(str) {
-    return String(str ?? '').trim().replace(/[.#$\[\]]/g, '-').replace(/\s+/g, '_');
+    return String(str ?? '').trim().toUpperCase().replace(/[.#$\[\]]/g, '-').replace(/\s+/g, '_');
 }
 
 function setFirebaseStatus(text, isError = false) {
@@ -585,6 +585,35 @@ function updateFaseInfo() {
     document.getElementById('faseBadge').textContent = faseText;
 }
 
+function findMatchingKeyForClass(targetKelas) {
+    const curMapel = document.getElementById('mapel').value.trim().toUpperCase();
+    const curTp = document.getElementById('tp').value.trim().replace('/', '-').toUpperCase();
+    const curSem = document.getElementById('semester').value.trim().toUpperCase();
+    const entries = getAllCombinedEntries();
+
+    // 1. Coba cari yang paling cocok presisi
+    const exactKey = `DN_${sanitizeFirebasePathSegment(curMapel)}_KLS${targetKelas}_${sanitizeFirebasePathSegment(curTp)}_${sanitizeFirebasePathSegment(curSem)}`;
+    if (entries[exactKey]) return exactKey;
+
+    // 2. Jika tidak ada, cari data apa saja yang memiliki kelas sama & mapel sama
+    const allKeys = Object.keys(entries);
+    for (let k of allKeys) {
+        const item = entries[k].data;
+        if (item && String(item.kelas).trim() === String(targetKelas).trim() && String(item.mapel || '').trim().toUpperCase() === curMapel) {
+            return k;
+        }
+    }
+
+    // 3. Cari data apa saja yang memiliki kelas sama
+    for (let k of allKeys) {
+        const item = entries[k].data;
+        if (item && String(item.kelas).trim() === String(targetKelas).trim()) {
+            return k;
+        }
+    }
+    return null;
+}
+
 function pindahCepatKelas(targetKelas) {
     if (!targetKelas) return;
     document.getElementById('kelas').value = targetKelas;
@@ -593,18 +622,17 @@ function pindahCepatKelas(targetKelas) {
     const searchBox = document.getElementById('searchBox');
     if (searchBox) searchBox.value = '';
 
-    const key = getKey();
-    const entries = getAllCombinedEntries();
+    const matchedKey = findMatchingKeyForClass(targetKelas);
 
-    if (entries[key]) {
-        muatMapel(key);
+    if (matchedKey) {
+        muatMapel(matchedKey);
     } else {
         dataSiswa = [];
         jumlahMateri = 3;
         materiList = ["Materi 1", "Materi 2", "Materi 3"];
         isDataChanged = false;
         renderAll();
-        attachRealtimeListener(key);
+        attachRealtimeListener(getKey());
     }
     document.getElementById('quickKelas').value = "";
 }
@@ -1307,7 +1335,7 @@ function getKey() {
     const kelasSeg = sanitizeFirebasePathSegment(document.getElementById('kelas').value);
     const tpSeg = sanitizeFirebasePathSegment(document.getElementById('tp').value.replace('/', '-'));
     const semSeg = sanitizeFirebasePathSegment(document.getElementById('semester').value);
-    return `DN_${mapelSeg}_Kls${kelasSeg}_${tpSeg}_${semSeg}`;
+    return `DN_${mapelSeg}_KLS${kelasSeg}_${tpSeg}_${semSeg}`;
 }
 
 function simpanData() {
@@ -1412,6 +1440,7 @@ function muatMapel(key) {
     applyPayloadToForm(item);
     attachRealtimeListener(key);
     tutupModalTersimpan();
+    alert(`Berhasil membuka data Mapel ${item.mapel} Kelas ${item.kelas}`);
 }
 
 function hapusStorage(key) {
