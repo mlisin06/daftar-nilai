@@ -131,8 +131,15 @@
         .leger-table th, .leger-table td { border: 1px solid var(--border-color); padding: 6px; text-align: center; }
         .leger-table th { background: var(--hdr-blue); color: #fff; }
 
+        .remedial-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin-top: 10px; }
+        .remedial-card { background: var(--bg-panel); border: 1px solid #cbd5e1; border-radius: 6px; padding: 12px; }
+        .remedial-card h4 { margin: 0 0 8px; font-size: 13px; }
+        .remedial-list { margin: 0; padding-left: 18px; font-size: 12px; line-height: 1.5; }
+
         .slip-item { page-break-after: always; padding: 20px; border: 1px solid #cbd5e1; margin-bottom: 20px; border-radius: 6px; }
         .slip-item:last-child { page-break-after: avoid; }
+
+        #printLegerContainer { display: none; }
 
         @media (max-width: 640px) {
             body { padding: 8px; }
@@ -143,13 +150,24 @@
         }
 
         @media print {
-            .btn-panel, .quick-class-bar, .filter-bar, .col-aksi, .modal, .stats-grid, .review-banner { display: none !important; }
-            body { padding: 0; background: #fff; color: #000; }
-            .container { box-shadow: none; padding: 0; background: #fff; }
-            .table-responsive { border: none; overflow: visible; }
-            .print-signature { display: flex; }
-            input { border: none !important; }
-            .print-all-slips { display: block !important; }
+            body.printing-leger .container,
+            body.printing-leger #printAllSlipsContainer { display: none !important; }
+            body.printing-leger #printLegerContainer { display: block !important; background: #fff; color: #000; padding: 8px; }
+            body.printing-leger #printLegerContainer .leger-table th { background: #e2e8f0 !important; color: #000 !important; }
+
+            body:not(.printing-leger) .btn-panel,
+            body:not(.printing-leger) .quick-class-bar,
+            body:not(.printing-leger) .filter-bar,
+            body:not(.printing-leger) .col-aksi,
+            body:not(.printing-leger) .modal,
+            body:not(.printing-leger) .stats-grid,
+            body:not(.printing-leger) .review-banner { display: none !important; }
+            body:not(.printing-leger) { padding: 0; background: #fff; color: #000; }
+            body:not(.printing-leger) .container { box-shadow: none; padding: 0; background: #fff; }
+            body:not(.printing-leger) .table-responsive { border: none; overflow: visible; }
+            body:not(.printing-leger) .print-signature { display: flex; }
+            body:not(.printing-leger) input { border: none !important; }
+            body:not(.printing-leger) .print-all-slips { display: block !important; }
         }
     </style>
 </head>
@@ -175,9 +193,10 @@
         <div class="btn-group">
             <span id="firebaseStatus" class="cloud-badge">☁️ Firebase: Menghubungkan...</span>
             <span id="lastBackupBadge" class="backup-info">🕒 Backup: Belum ada</span>
-            <button class="btn btn-green edit-only-btn" onclick="simpanData()">💾 Simpan Mapel</button>
+            <button class="btn btn-green edit-only-btn" title="Pintasan: Alt + S" onclick="simpanData()">💾 Simpan Mapel</button>
             <button class="btn btn-gray" onclick="bukaModalTersimpan()">📂 Mapel Tersimpan</button>
             <button class="btn btn-blue" onclick="bukaModalLeger()">📊 Leger Kelas</button>
+            <button class="btn btn-amber" onclick="bukaModalRemedial()">🛠️ Remedial & Tuntas</button>
             <button class="btn btn-green" onclick="exportAllMapelLegerXLSX()">📚 Ekspor Semua (.xlsx)</button>
             <button class="btn btn-gray edit-only-btn" onclick="lembarBaru()">📄 Lembar Baru</button>
             <button class="btn btn-purple" onclick="exportBackupJSON()">📥 Backup</button>
@@ -204,6 +223,7 @@
                 <option value="6">Kelas 6 (Fase C)</option>
             </select>
             <span id="faseBadge" style="font-weight:700; color:#1d4ed8;">Fase C (Kelas 5–6)</span>
+            <span style="font-size:11px; color:#475569;">• Tips: Tekan <strong>Enter</strong> untuk pindah baris nilai, <strong>Shift+Enter</strong> naik baris, <strong>Alt+S</strong> simpan.</span>
         </div>
         <div class="btn-group">
             <strong>Tata Letak Cetak:</strong>
@@ -320,6 +340,19 @@
 </div>
 
 <div id="printAllSlipsContainer" class="print-all-slips" style="display:none;"></div>
+<div id="printLegerContainer"></div>
+
+<div id="modalRemedial" class="modal">
+    <div class="modal-box" style="max-width:860px;">
+        <h3 style="margin-top:0;">🛠️ Rekap Ketuntasan, Remedial & Pengayaan</h3>
+        <p id="remedialInfo" style="font-size:12px; color:#64748b; margin-top:0;"></p>
+        <div id="remedialContent"></div>
+        <div style="margin-top:16px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+            <button class="btn btn-blue" onclick="salinDaftarRemedial()">📋 Salin Daftar Remedial</button>
+            <button class="btn btn-gray" onclick="document.getElementById('modalRemedial').style.display='none'">Tutup</button>
+        </div>
+    </div>
+</div>
 
 <div id="modalSalinSiswa" class="modal">
     <div class="modal-box" style="max-width:560px;">
@@ -364,7 +397,10 @@
         <p id="legerInfo" style="font-size:12px; color:#64748b; margin-top:0;"></p>
         <div style="overflow-x:auto;" id="legerTableWrap"></div>
         <div style="margin-top:16px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px;">
-            <button class="btn btn-green" onclick="exportLegerXLSX()">📊 Ekspor Leger (.xlsx)</button>
+            <div class="btn-group">
+                <button class="btn btn-blue" onclick="cetakLegerLangsung()">🖨️ Cetak Leger</button>
+                <button class="btn btn-green" onclick="exportLegerXLSX()">📊 Ekspor Leger (.xlsx)</button>
+            </div>
             <button class="btn btn-gray" onclick="document.getElementById('modalLeger').style.display='none'">Tutup</button>
         </div>
     </div>
@@ -597,6 +633,7 @@ let isDataChanged = false;
 let isReviewMode = false;
 let legerExportRows = [];
 let legerExportHeaders = [];
+let lastRemedialText = '';
 
 window.addEventListener('beforeunload', function (e) {
     if (isDataChanged && !isReviewMode) {
@@ -604,6 +641,41 @@ window.addEventListener('beforeunload', function (e) {
         e.returnValue = '';
     }
 });
+
+window.addEventListener('keydown', function (e) {
+    if (e.altKey && e.key.toLowerCase() === 's') {
+        if (!isReviewMode) {
+            e.preventDefault();
+            simpanData();
+        }
+    }
+});
+
+function handleScoreKeyDown(e, selectorClass) {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const currentTr = e.target.closest('tr');
+    if (!currentTr) return;
+    const allRows = Array.from(document.querySelectorAll('#tbodyNilai tr'));
+    const curPos = allRows.indexOf(currentTr);
+    if (curPos === -1) return;
+
+    const currentInputsInRow = Array.from(currentTr.querySelectorAll(`.${selectorClass}`));
+    const colIdx = currentInputsInRow.indexOf(e.target);
+
+    const step = e.shiftKey ? -1 : 1;
+    let nextPos = curPos + step;
+    while (nextPos >= 0 && nextPos < allRows.length) {
+        const targetInputs = allRows[nextPos].querySelectorAll(`.${selectorClass}`);
+        const targetEl = targetInputs[colIdx];
+        if (targetEl && !targetEl.disabled) {
+            targetEl.focus();
+            targetEl.select();
+            break;
+        }
+        nextPos += step;
+    }
+}
 
 function toggleReviewMode() {
     isReviewMode = !isReviewMode;
@@ -862,7 +934,7 @@ function renderBody() {
             const val = (Array.isArray(siswa.nilai) && siswa.nilai[i] !== undefined && siswa.nilai[i] !== null) ? siswa.nilai[i] : '';
             const numCheck = parseFloat(val);
             const invalidCls = (val !== '' && (isNaN(numCheck) || numCheck < 0 || numCheck > 100)) ? 'invalid-score' : '';
-            nilaisTd += `<td><input type="number" class="cell-inp val-sumatif ${invalidCls}" value="${val}" min="0" max="100" ${isReviewMode ? 'disabled' : ''} oninput="updateDataSiswa(${index})" onpaste="handlePasteNilai(event, ${index}, ${i})"></td>`;
+            nilaisTd += `<td><input type="number" class="cell-inp val-sumatif ${invalidCls}" value="${val}" min="0" max="100" ${isReviewMode ? 'disabled' : ''} oninput="updateDataSiswa(${index})" onkeydown="handleScoreKeyDown(event, 'val-sumatif')" onpaste="handlePasteNilai(event, ${index}, ${i})"></td>`;
         }
 
         const sasRaw = (siswa.sas !== null && siswa.sas !== undefined) ? siswa.sas : '';
@@ -878,7 +950,7 @@ function renderBody() {
                 <td><input type="text" class="cell-inp" value="${escapeAttr(siswa.lp || '')}" ${isReviewMode ? 'disabled' : ''} oninput="dataSiswa[${index}].lp=this.value.trim().toUpperCase(); this.value=dataSiswa[${index}].lp; isDataChanged=true; hitungSemua();"></td>
                 ${nilaisTd}
                 <td class="cell-akhir-sumatif" style="font-weight:bold; background:var(--bg-panel);">-</td>
-                <td><input type="number" class="cell-inp val-sas ${sasInvalidCls}" value="${sasRaw}" min="0" max="100" ${isReviewMode ? 'disabled' : ''} oninput="updateDataSiswa(${index})" onpaste="handlePasteSas(event, ${index})"></td>
+                <td><input type="number" class="cell-inp val-sas ${sasInvalidCls}" value="${sasRaw}" min="0" max="100" ${isReviewMode ? 'disabled' : ''} oninput="updateDataSiswa(${index})" onkeydown="handleScoreKeyDown(event, 'val-sas')" onpaste="handlePasteSas(event, ${index})"></td>
                 <td class="cell-max-tp" style="font-weight:bold; background:var(--bg-panel);">-</td>
                 <td class="cell-nilai-rapor" style="font-weight:bold; background:var(--bg-panel);">-</td>
                 <td class="cell-ranking rank-cell">-</td>
@@ -1134,6 +1206,116 @@ function renderFooterStats(totals, counts, underKkm) {
     `;
 }
 
+function bukaModalRemedial() {
+    const sekolah = document.getElementById('namaSekolah').value.trim();
+    const mapel = document.getElementById('mapel').value.trim();
+    const kelas = document.getElementById('kelas').value.trim();
+    const tp = document.getElementById('tp').value.trim();
+    const sem = document.getElementById('semester').value.trim();
+    const kkm = isNaN(parseFloat(document.getElementById('kkm').value)) ? 75 : parseFloat(document.getElementById('kkm').value);
+    const bobotParts = document.getElementById('bobot').value.split(':');
+    const wSum = parseFloat(bobotParts[0]) / 100;
+    const wSas = parseFloat(bobotParts[1]) / 100;
+
+    document.getElementById('remedialInfo').textContent = `${sekolah} | Mapel: ${mapel} | Kelas ${kelas} | TP ${tp} (${sem}) | KKM: ${kkm}`;
+
+    const remedialItems = [];
+    const tuntasItems = [];
+
+    (dataSiswa || []).forEach((s, idx) => {
+        if (!s || !String(s.nama || '').trim()) return;
+        const nama = String(s.nama).trim();
+        const nisn = String(s.nisn || '').trim();
+        const nilaiArr = Array.isArray(s.nilai) ? s.nilai : [];
+        const validNilai = nilaiArr.filter(v => v !== null && v !== undefined && v !== '' && !isNaN(parseFloat(v))).map(v => parseFloat(v));
+        const sasVal = (s.sas !== null && s.sas !== undefined && s.sas !== '' && !isNaN(parseFloat(s.sas))) ? parseFloat(s.sas) : null;
+
+        if (validNilai.length === 0 && sasVal === null) return;
+
+        const rerataSum = validNilai.length > 0 ? validNilai.reduce((a, b) => a + b, 0) / validNilai.length : null;
+        let rapor = null;
+        if (rerataSum !== null && sasVal !== null) rapor = Math.round((rerataSum * wSum) + (sasVal * wSas));
+        else if (rerataSum !== null) rapor = Math.round(rerataSum);
+        else rapor = Math.round(sasVal);
+
+        const weakPoints = [];
+        nilaiArr.forEach((rawV, mIdx) => {
+            const numV = (rawV !== null && rawV !== undefined && rawV !== '' && !isNaN(parseFloat(rawV))) ? parseFloat(rawV) : null;
+            if (numV !== null && numV < kkm) {
+                weakPoints.push(`${materiList[mIdx] || `Materi ${mIdx + 1}`} (${numV})`);
+            }
+        });
+        if (sasVal !== null && sasVal < kkm) {
+            weakPoints.push(`SAS (${sasVal})`);
+        }
+
+        if (rapor < kkm || weakPoints.length > 0) {
+            remedialItems.push({
+                no: idx + 1,
+                nisn,
+                nama,
+                rapor,
+                weakPoints
+            });
+        } else {
+            tuntasItems.push({
+                no: idx + 1,
+                nisn,
+                nama,
+                rapor
+            });
+        }
+    });
+
+    const plainLines = [
+        `REKAP REMEDIAL - ${sekolah.toUpperCase()} | ${mapel} Kelas ${kelas} (${tp} ${sem}, KKM ${kkm})`,
+        ''
+    ];
+    if (remedialItems.length === 0) {
+        plainLines.push('Semua siswa sudah tuntas (nilai rapor dan materi >= KKM).');
+    } else {
+        remedialItems.forEach((r, i) => {
+            plainLines.push(`${i + 1}. ${r.nama}${r.nisn ? ` (${r.nisn})` : ''} — Rapor: ${r.rapor} | Perlu remedial: ${r.weakPoints.join(', ') || 'Nilai di bawah KKM'}`);
+        });
+    }
+    lastRemedialText = plainLines.join('\n');
+
+    const remHtml = remedialItems.length === 0
+        ? '<p style="color:#16a34a; font-weight:600; font-size:12px;">Tidak ada siswa yang memerlukan remedial pada kriteria KKM saat ini.</p>'
+        : `<ol class="remedial-list">${remedialItems.map(r => `<li><strong>${escapeHtml(r.nama)}</strong> ${r.nisn ? `(${escapeHtml(r.nisn)})` : ''} — Rapor: <strong>${r.rapor}</strong><br><span style="color:#b91c1c;">Target Remedial: ${escapeHtml(r.weakPoints.join(', ') || 'Nilai rapor < KKM')}</span></li>`).join('')}</ol>`;
+
+    const tuntasHtml = tuntasItems.length === 0
+        ? '<p style="color:#64748b; font-size:12px;">Belum ada siswa yang memenuhi seluruh kriteria tuntas.</p>'
+        : `<ol class="remedial-list">${tuntasItems.map(t => `<li><strong>${escapeHtml(t.nama)}</strong> ${t.nisn ? `(${escapeHtml(t.nisn)})` : ''} — Rapor: <strong style="color:#16a34a;">${t.rapor}</strong></li>`).join('')}</ol>`;
+
+    document.getElementById('remedialContent').innerHTML = `
+        <div class="remedial-grid">
+            <div class="remedial-card">
+                <h4 style="color:#b91c1c;">⚠️ Perlu Remedial / Bimbingan (${remedialItems.length} Siswa)</h4>
+                ${remHtml}
+            </div>
+            <div class="remedial-card">
+                <h4 style="color:#15803d;">✅ Tuntas / Pengayaan (${tuntasItems.length} Siswa)</h4>
+                ${tuntasHtml}
+            </div>
+        </div>
+    `;
+    document.getElementById('modalRemedial').style.display = 'flex';
+}
+
+function salinDaftarRemedial() {
+    if (!lastRemedialText) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(lastRemedialText).then(() => {
+            alert('Daftar remedial berhasil disalin ke clipboard!');
+        }).catch(() => {
+            alert(lastRemedialText);
+        });
+    } else {
+        alert(lastRemedialText);
+    }
+}
+
 function buildLegerData(sekolahAktifNorm, kelasAktif, tpAktif, semAktif) {
     const entries = getAllCombinedEntries();
     const mapelItems = [];
@@ -1231,6 +1413,52 @@ function bukaModalLeger() {
 
     wrap.innerHTML = `<table class="leger-table"><thead><tr>${thHtml}</tr></thead><tbody>${trHtml}</tbody></table>`;
     document.getElementById('modalLeger').style.display = 'flex';
+}
+
+function cetakLegerLangsung() {
+    if (!legerExportRows.length) {
+        alert('Belum ada data leger yang dapat dicetak.');
+        return;
+    }
+    const sekolahLabel = document.getElementById('namaSekolah').value.trim();
+    const kelasAktif = document.getElementById('kelas').value.trim();
+    const tpAktif = document.getElementById('tp').value.trim();
+    const semAktif = document.getElementById('semester').value.trim();
+
+    const thHtml = legerExportHeaders.map(h => `<th>${escapeHtml(h)}</th>`).join('');
+    const trHtml = legerExportRows.map(r => `<tr>${r.map(c => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`).join('');
+
+    const printWrap = document.getElementById('printLegerContainer');
+    printWrap.innerHTML = `
+        <div style="text-align:center; font-weight:bold; font-size:16px; margin-bottom:4px;">
+            LEGER NILAI GABUNGAN KELAS ${escapeHtml(kelasAktif)} — ${escapeHtml(sekolahLabel.toUpperCase())}
+        </div>
+        <div style="text-align:center; font-size:12px; margin-bottom:12px;">
+            Tahun Pelajaran: ${escapeHtml(tpAktif)} | Semester: ${escapeHtml(semAktif)}
+        </div>
+        <table class="leger-table">
+            <thead><tr>${thHtml}</tr></thead>
+            <tbody>${trHtml}</tbody>
+        </table>
+        <div class="print-signature" style="display:flex; margin-top:28px; justify-content:space-between; font-size:12px;">
+            <div class="sig-box">
+                <p>Mengetahui,<br>Kepala Sekolah</p>
+                <div class="sig-space"></div>
+                <p><strong>${escapeHtml(document.getElementById('namaKepsek').value)}</strong><br>NIP. ${escapeHtml(document.getElementById('nipKepsek').value)}</p>
+            </div>
+            <div class="sig-box">
+                <p>${escapeHtml(document.getElementById('kotaTgl').value)}<br>Guru Kelas / Koordinator</p>
+                <div class="sig-space"></div>
+                <p><strong>${escapeHtml(document.getElementById('namaGuru').value)}</strong><br>NIP. ${escapeHtml(document.getElementById('nipGuru').value)}</p>
+            </div>
+        </div>
+    `;
+
+    document.body.classList.add('printing-leger');
+    window.print();
+    setTimeout(() => {
+        document.body.classList.remove('printing-leger');
+    }, 300);
 }
 
 function exportLegerXLSX() {
