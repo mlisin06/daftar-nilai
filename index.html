@@ -85,6 +85,14 @@
         table.meta-table input, table.meta-table select { width: 100%; padding: 7px 8px; border: 1px solid #cbd5e1; border-radius: 4px; font-weight: 600; font-size: 12.5px; background: var(--bg-card); color: var(--text-color); }
         .kkm-box { background: #fef3c7; border: 1px solid #f59e0b; padding: 4px 8px; border-radius: 4px; color: #78350f; }
 
+        .att-config-box { margin-top: 10px; padding: 10px 12px; border-radius: 6px; border: 1px dashed #94a3b8; background: var(--bg-card); font-size: 12px; }
+        .att-config-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-top: 8px; }
+        .att-config-grid label { display: block; font-size: 11px; font-weight: 700; margin-bottom: 3px; color: #475569; }
+        body.dark-mode .att-config-grid label { color: #cbd5e1; }
+        .att-config-grid input, .att-config-grid select { width: 100%; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 12px; font-weight: 600; background: var(--bg-panel); color: var(--text-color); }
+
+        body:not(.att-enabled) .col-att { display: none !important; }
+
         .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 16px; }
         .stat-card { background: var(--bg-panel); border: 1px solid #e2e8f0; padding: 10px; border-radius: 6px; text-align: center; }
         .stat-val { font-size: 18px; font-weight: 800; color: #2563eb; }
@@ -114,6 +122,9 @@
         input.nama-inp { text-align: left; padding-left: 6px; min-width: 150px; }
         input.materi-inp { font-weight: bold; text-align: center; }
         input.row-check { width: 16px; height: 16px; cursor: pointer; vertical-align: middle; }
+
+        .adj-pos { color: #15803d; font-weight: 700; }
+        .adj-neg { color: #b91c1c; font-weight: 700; }
 
         .desk-cell { text-align: left !important; min-width: 240px; max-width: 320px; white-space: normal; line-height: 1.35; font-size: 11.5px; padding: 6px 8px !important; }
         .rank-cell { font-weight: bold; background: #fef08a !important; color: #854d0e; width: 60px; }
@@ -304,6 +315,42 @@
                 <td colspan="3"></td>
             </tr>
         </table>
+
+        <div class="att-config-box">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                <strong>📅 Penyesuaian Nilai Berbasis Kehadiran (Opsional)</strong>
+                <span style="font-size:11px; color:#64748b;">Jika aktif: hadir ≥ batas penuh mendapat bonus (+), hadir &lt; batas minimal mendapat potongan (-).</span>
+            </div>
+            <div class="att-config-grid">
+                <div>
+                    <label>Status Kehadiran</label>
+                    <select id="attEnabled" onchange="isDataChanged=true; syncAttendanceModeUI(); hitungSemua();">
+                        <option value="false">Nonaktif (Murni Nilai)</option>
+                        <option value="true">Aktif (Bonus & Potongan)</option>
+                    </select>
+                </div>
+                <div>
+                    <label>Total Hari Efektif</label>
+                    <input type="number" id="attTotalDays" value="100" min="1" max="366" oninput="isDataChanged=true; hitungSemua();">
+                </div>
+                <div>
+                    <label>Batas Hadir Penuh (%)</label>
+                    <input type="number" id="attFullThreshold" value="100" min="1" max="100" oninput="isDataChanged=true; hitungSemua();">
+                </div>
+                <div>
+                    <label>Batas Minimal Hadir (%)</label>
+                    <input type="number" id="attMinThreshold" value="85" min="0" max="100" oninput="isDataChanged=true; hitungSemua();">
+                </div>
+                <div>
+                    <label>Bonus Hadir Full (+Poin)</label>
+                    <input type="number" id="attBonusMax" value="3" min="0" max="25" oninput="isDataChanged=true; hitungSemua();">
+                </div>
+                <div>
+                    <label>Potongan Max (-Poin)</label>
+                    <input type="number" id="attPenaltyMax" value="5" min="0" max="50" oninput="isDataChanged=true; hitungSemua();">
+                </div>
+            </div>
+        </div>
     </div>
 
     <div class="stats-grid">
@@ -663,7 +710,7 @@ function getAllCombinedEntries() {
     return combined;
 }
 
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 
 const PRESET_TP = {
     A: {
@@ -698,6 +745,62 @@ let isReviewMode = false;
 let legerExportRows = [];
 let legerExportHeaders = [];
 let lastRemedialText = '';
+
+function isAttendanceEnabled() {
+    const el = document.getElementById('attEnabled');
+    return el ? el.value === 'true' : false;
+}
+
+function getAttendanceConfig() {
+    const totalDaysRaw = parseFloat(document.getElementById('attTotalDays')?.value);
+    const fullThrRaw = parseFloat(document.getElementById('attFullThreshold')?.value);
+    const minThrRaw = parseFloat(document.getElementById('attMinThreshold')?.value);
+    const bonusRaw = parseFloat(document.getElementById('attBonusMax')?.value);
+    const penaltyRaw = parseFloat(document.getElementById('attPenaltyMax')?.value);
+
+    const totalDays = (!isNaN(totalDaysRaw) && totalDaysRaw > 0) ? totalDaysRaw : 100;
+    const fullThreshold = (!isNaN(fullThrRaw) && fullThrRaw > 0) ? Math.min(100, fullThrRaw) : 100;
+    const minThreshold = (!isNaN(minThrRaw) && minThrRaw >= 0) ? Math.min(fullThreshold, minThrRaw) : 85;
+    const bonusMax = (!isNaN(bonusRaw) && bonusRaw >= 0) ? bonusRaw : 0;
+    const penaltyMax = (!isNaN(penaltyRaw) && penaltyRaw >= 0) ? penaltyRaw : 0;
+
+    return { totalDays, fullThreshold, minThreshold, bonusMax, penaltyMax };
+}
+
+function hitungPenyesuaianKehadiran(hadirVal, cfg) {
+    if (!isAttendanceEnabled()) return { pct: null, adj: 0, label: '0' };
+    if (hadirVal === null || hadirVal === undefined || hadirVal === '' || isNaN(parseFloat(hadirVal))) {
+        return { pct: null, adj: 0, label: '0' };
+    }
+    const hadirNum = Math.max(0, parseFloat(hadirVal));
+    const pct = Math.min(100, (hadirNum / cfg.totalDays) * 100);
+
+    if (pct >= cfg.fullThreshold) {
+        const adj = Math.round(cfg.bonusMax);
+        return { pct, adj, label: adj > 0 ? `+${adj}` : '0' };
+    }
+
+    if (pct < cfg.minThreshold) {
+        if (cfg.minThreshold <= 0 || cfg.penaltyMax <= 0) {
+            return { pct, adj: 0, label: '0' };
+        }
+        const ratio = Math.min(1, Math.max(0, (cfg.minThreshold - pct) / cfg.minThreshold));
+        const adj = -Math.round(cfg.penaltyMax * ratio);
+        return { pct, adj, label: `${adj}` };
+    }
+
+    return { pct, adj: 0, label: '0' };
+}
+
+function syncAttendanceModeUI() {
+    const enabled = isAttendanceEnabled();
+    document.body.classList.toggle('att-enabled', enabled);
+    const fieldIds = ['attTotalDays', 'attFullThreshold', 'attMinThreshold', 'attBonusMax', 'attPenaltyMax'];
+    fieldIds.forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.disabled = !enabled || isReviewMode;
+    });
+}
 
 window.addEventListener('beforeunload', function (e) {
     if (isDataChanged && !isReviewMode) {
@@ -748,11 +851,12 @@ function toggleReviewMode() {
     if (btn) {
         btn.textContent = isReviewMode ? '✏️ Mode Edit' : '👁️ Mode Pantau';
     }
-    const lockableIds = ['namaSekolah', 'mapel', 'kelas', 'tp', 'semester', 'kkm', 'bobot', 'rankMode', 'namaKepsek', 'nipKepsek', 'kotaTgl', 'namaGuru', 'nipGuru'];
+    const lockableIds = ['namaSekolah', 'mapel', 'kelas', 'tp', 'semester', 'kkm', 'bobot', 'rankMode', 'attEnabled', 'attTotalDays', 'attFullThreshold', 'attMinThreshold', 'attBonusMax', 'attPenaltyMax', 'namaKepsek', 'nipKepsek', 'kotaTgl', 'namaGuru', 'nipGuru'];
     lockableIds.forEach((id) => {
         const el = document.getElementById(id);
         if (el) el.disabled = isReviewMode;
     });
+    syncAttendanceModeUI();
     renderHeader();
     renderBody();
     hitungSemua();
@@ -880,6 +984,7 @@ function bukaModalKalkulatorTarget() {
     const bobotParts = document.getElementById('bobot').value.split(':');
     const wSum = parseFloat(bobotParts[0]) / 100;
     const wSas = parseFloat(bobotParts[1]) / 100;
+    const attCfg = getAttendanceConfig();
     let foundRemedial = false;
 
     validIndices.forEach((idx) => {
@@ -889,9 +994,13 @@ function bukaModalKalkulatorTarget() {
         const sasVal = (s.sas !== null && s.sas !== undefined && s.sas !== '' && !isNaN(parseFloat(s.sas))) ? parseFloat(s.sas) : null;
         const rerataSum = validNilai.length > 0 ? validNilai.reduce((a, b) => a + b, 0) / validNilai.length : null;
         let rapor = null;
-        if (rerataSum !== null && sasVal !== null) rapor = Math.round((rerataSum * wSum) + (sasVal * wSas));
-        else if (rerataSum !== null) rapor = Math.round(rerataSum);
-        else if (sasVal !== null) rapor = Math.round(sasVal);
+        if (rerataSum !== null && sasVal !== null) rapor = (rerataSum * wSum) + (sasVal * wSas);
+        else if (rerataSum !== null) rapor = rerataSum;
+        else if (sasVal !== null) rapor = sasVal;
+        if (rapor !== null) {
+            const attRes = hitungPenyesuaianKehadiran(s.hadir, attCfg);
+            rapor = Math.min(100, Math.max(0, Math.round(rapor + attRes.adj)));
+        }
 
         const hasLow = nilaiArr.some(v => v !== null && v !== undefined && v !== '' && !isNaN(parseFloat(v)) && parseFloat(v) < kkmAktif) || (rapor !== null && rapor < kkmAktif);
         if (!foundRemedial && hasLow) {
@@ -925,6 +1034,9 @@ function hitungTargetRemedial() {
     const bobotParts = document.getElementById('bobot').value.split(':');
     const wSum = parseFloat(bobotParts[0]) / 100;
     const wSas = parseFloat(bobotParts[1]) / 100;
+    const attCfg = getAttendanceConfig();
+    const attRes = hitungPenyesuaianKehadiran(s.hadir, attCfg);
+    const effectiveTargetBeforeAtt = Math.min(100, Math.max(0, targetKkm - attRes.adj));
 
     const nilaiArr = Array.isArray(s.nilai) ? s.nilai : [];
     const sasVal = (s.sas !== null && s.sas !== undefined && s.sas !== '' && !isNaN(parseFloat(s.sas))) ? parseFloat(s.sas) : null;
@@ -937,17 +1049,18 @@ function hitungTargetRemedial() {
             return;
         }
         if (wSas <= 0) {
-            const raporNow = Math.round(rerataSum);
-            resBox.innerHTML = `Bobot SAS saat ini 0%. Nilai sumatif rata-rata <strong>${escapeHtml(s.nama)}</strong> adalah <strong>${rerataSum.toFixed(1)}</strong> (Rapor: <strong>${raporNow}</strong>).`;
+            const raporNow = Math.min(100, Math.max(0, Math.round(rerataSum + attRes.adj)));
+            resBox.innerHTML = `Bobot SAS saat ini 0%. Nilai sumatif rata-rata <strong>${escapeHtml(s.nama)}</strong> adalah <strong>${rerataSum.toFixed(1)}</strong>${attRes.adj !== 0 ? ` (Kehadiran: ${attRes.label})` : ''} → Rapor: <strong>${raporNow}</strong>.`;
             return;
         }
-        const neededSas = Math.ceil((targetKkm - (rerataSum * wSum)) / wSas);
+        const neededSas = Math.ceil((effectiveTargetBeforeAtt - (rerataSum * wSum)) / wSas);
+        const attNote = isAttendanceEnabled() && attRes.adj !== 0 ? ` (termasuk penyesuaian kehadiran ${attRes.label})` : '';
         if (neededSas <= 0) {
-            resBox.innerHTML = `✅ Nilai sumatif <strong>${escapeHtml(s.nama)}</strong> (rerata ${rerataSum.toFixed(1)}) sudah mencukupi target KKM <strong>${targetKkm}</strong> meskipun tanpa nilai SAS tinggi.`;
+            resBox.innerHTML = `✅ Nilai sumatif <strong>${escapeHtml(s.nama)}</strong> (rerata ${rerataSum.toFixed(1)})${attNote} sudah mencukupi target KKM <strong>${targetKkm}</strong>.`;
         } else if (neededSas > 100) {
-            resBox.innerHTML = `⚠️ Rerata sumatif <strong>${escapeHtml(s.nama)}</strong> saat ini <strong>${rerataSum.toFixed(1)}</strong>. Target KKM <strong>${targetKkm}</strong> membutuhkan nilai SAS di atas 100 (<strong>${neededSas}</strong>) — disarankan melakukan remedial sumatif terlebih dahulu.`;
+            resBox.innerHTML = `⚠️ Rerata sumatif <strong>${escapeHtml(s.nama)}</strong> saat ini <strong>${rerataSum.toFixed(1)}</strong>${attNote}. Target KKM <strong>${targetKkm}</strong> membutuhkan nilai SAS di atas 100 (<strong>${neededSas}</strong>) — disarankan melakukan remedial sumatif terlebih dahulu.`;
         } else {
-            resBox.innerHTML = `🎯 Rerata sumatif <strong>${escapeHtml(s.nama)}</strong>: <strong>${rerataSum.toFixed(1)}</strong> (Bobot ${Math.round(wSum*100)}% : ${Math.round(wSas*100)}%).<br>Untuk mencapai nilai rapor minimal <strong>${targetKkm}</strong>, target nilai SAS minimal adalah <strong>${neededSas}</strong>.`;
+            resBox.innerHTML = `🎯 Rerata sumatif <strong>${escapeHtml(s.nama)}</strong>: <strong>${rerataSum.toFixed(1)}</strong> (Bobot ${Math.round(wSum*100)}% : ${Math.round(wSas*100)}%)${attNote}.<br>Untuk mencapai nilai rapor minimal <strong>${targetKkm}</strong>, target nilai SAS minimal adalah <strong>${neededSas}</strong>.`;
         }
         return;
     }
@@ -1096,6 +1209,7 @@ function salinSiswaDariKey(key) {
         nisn: s.nisn || '',
         nama: s.nama || '',
         lp: (s.lp || 'L').trim().toUpperCase(),
+        hadir: null,
         nilai: Array(jumlahMateri).fill(null),
         sas: null
     }));
@@ -1184,6 +1298,7 @@ function setAllSlipSelection(checked) {
 
 function renderAll() {
     updateFaseInfo();
+    syncAttendanceModeUI();
     renderHeader();
     renderBody();
     hitungSemua();
@@ -1198,6 +1313,11 @@ function renderHeader() {
         htmlSubSumatifTh += `<th class="bg-blue-sub" style="min-width: 90px;">Sumatif ${i + 1}</th>`;
     }
 
+    const attCols = isAttendanceEnabled()
+        ? `<th rowspan="3" class="col-att bg-blue-hdr" style="width: 65px;">Hadir</th>
+           <th rowspan="3" class="col-att bg-blue-sub" style="width: 65px;">Adj Hadir</th>`
+        : '';
+
     thead.innerHTML = `
         <tr class="bg-blue-hdr">
             <th rowspan="3" class="col-pilih" style="width: 36px;" title="Pilih siswa untuk cetak slip"><input type="checkbox" id="chkSelectAllSlips" class="row-check" onchange="toggleSelectAllSlips(this.checked)"></th>
@@ -1208,6 +1328,7 @@ function renderHeader() {
             <th id="thSumatifMain" colspan="${jumlahMateri}" class="bg-blue-hdr">Sumatif Lingkup Materi</th>
             <th rowspan="3" style="width: 65px;">Nilai Akhir Sumatif</th>
             <th colspan="2" class="bg-blue-hdr" style="width: 130px;">Sumatif Akhir Semester</th>
+            ${attCols}
             <th rowspan="3" style="width: 65px;">Nilai Rapor</th>
             <th rowspan="3" style="width: 60px;" class="rank-cell">Ranking</th>
             <th class="bg-orange-hdr" style="width: 260px;">Kompetensi Yang Sudah Dicapai</th>
@@ -1233,6 +1354,7 @@ function renderBody() {
     const tbody = document.getElementById('tbodyNilai');
     tbody.innerHTML = '';
     const query = (document.getElementById('searchBox') ? document.getElementById('searchBox').value.toLowerCase().trim() : '');
+    const attActive = isAttendanceEnabled();
 
     dataSiswa.forEach((siswa, index) => {
         if (query && !String(siswa.nama || '').toLowerCase().includes(query) && !String(siswa.nisn || '').toLowerCase().includes(query)) return;
@@ -1248,6 +1370,11 @@ function renderBody() {
         const sasRaw = (siswa.sas !== null && siswa.sas !== undefined) ? siswa.sas : '';
         const sasNum = parseFloat(sasRaw);
         const sasInvalidCls = (sasRaw !== '' && (isNaN(sasNum) || sasNum < 0 || sasNum > 100)) ? 'invalid-score' : '';
+        const hadirRaw = (siswa.hadir !== null && siswa.hadir !== undefined) ? siswa.hadir : '';
+        const attCells = attActive
+            ? `<td class="col-att"><input type="number" class="cell-inp val-hadir" value="${hadirRaw}" min="0" ${isReviewMode ? 'disabled' : ''} oninput="updateDataSiswa(${index})" onkeydown="handleScoreKeyDown(event, 'val-hadir')"></td>
+               <td class="col-att cell-adj-hadir" style="background:var(--bg-panel);">0</td>`
+            : '';
         const isChecked = selectedSlipIndices.has(index) ? 'checked' : '';
 
         tbody.innerHTML += `
@@ -1262,6 +1389,7 @@ function renderBody() {
                 <td class="cell-akhir-sumatif" style="font-weight:bold; background:var(--bg-panel);">-</td>
                 <td><input type="number" class="cell-inp val-sas ${sasInvalidCls}" value="${sasRaw}" min="0" max="100" ${isReviewMode ? 'disabled' : ''} oninput="updateDataSiswa(${index})" onkeydown="handleScoreKeyDown(event, 'val-sas')" onpaste="handlePasteSas(event, ${index})"></td>
                 <td class="cell-max-tp" style="font-weight:bold; background:var(--bg-panel);">-</td>
+                ${attCells}
                 <td class="cell-nilai-rapor" style="font-weight:bold; background:var(--bg-panel);">-</td>
                 <td class="cell-ranking rank-cell">-</td>
                 <td class="desk-cell cell-desk-dicapai"></td>
@@ -1344,6 +1472,7 @@ function updateDataSiswa(index) {
 
     const inputsSumatif = tr.querySelectorAll('.val-sumatif');
     const inputSas = tr.querySelector('.val-sas');
+    const inputHadir = tr.querySelector('.val-hadir');
 
     dataSiswa[index].nilai = Array.from(inputsSumatif).map(inp => {
         if (inp.value === '') return null;
@@ -1361,6 +1490,15 @@ function updateDataSiswa(index) {
         if (isNaN(sVal) || sVal < 0 || sVal > 100) inputSas.classList.add('invalid-score');
         else inputSas.classList.remove('invalid-score');
         dataSiswa[index].sas = isNaN(sVal) ? null : sVal;
+    }
+
+    if (inputHadir) {
+        if (inputHadir.value === '') {
+            dataSiswa[index].hadir = null;
+        } else {
+            const hVal = parseFloat(inputHadir.value);
+            dataSiswa[index].hadir = isNaN(hVal) ? null : Math.max(0, hVal);
+        }
     }
 
     hitungSemua();
@@ -1395,6 +1533,8 @@ function hitungSemua() {
     const wSumatif = parseFloat(bobotVal[0]) / 100;
     const wSas = parseFloat(bobotVal[1]) / 100;
     const rankMode = document.getElementById('rankMode') ? document.getElementById('rankMode').value : 'standard';
+    const attActive = isAttendanceEnabled();
+    const attCfg = getAttendanceConfig();
 
     const nilairaporList = [];
     let totRapor = 0, countRapor = 0, maxRapor = -1, minRapor = 101, countTuntas = 0;
@@ -1446,14 +1586,24 @@ function hitungSemua() {
             tr.querySelector('.cell-max-tp').innerText = maxVal > -1 ? maxVal : '-';
         } else tr.querySelector('.cell-max-tp').innerText = '-';
 
+        const attRes = hitungPenyesuaianKehadiran(siswa.hadir, attCfg);
+        siswa.attAdjCalc = attRes.adj;
+        const adjCell = tr.querySelector('.cell-adj-hadir');
+        if (adjCell) {
+            adjCell.innerText = attRes.label;
+            adjCell.classList.toggle('adj-pos', attRes.adj > 0);
+            adjCell.classList.toggle('adj-neg', attRes.adj < 0);
+        }
+
         let nilaiRapor = rerataSumatif;
         if (siswa.sas !== null && !isNaN(siswa.sas)) nilaiRapor = (rerataSumatif * wSumatif) + (siswa.sas * wSas);
 
         if (validNilai.length > 0 || siswa.sas !== null) {
-            const rRound = Math.round(nilaiRapor);
+            const adjustedRapor = Math.min(100, Math.max(0, nilaiRapor + attRes.adj));
+            const rRound = Math.round(adjustedRapor);
             tr.querySelector('.cell-nilai-rapor').innerText = rRound;
-            siswa.nilaiRaporCalc = nilaiRapor;
-            nilairaporList.push(nilaiRapor);
+            siswa.nilaiRaporCalc = adjustedRapor;
+            nilairaporList.push(adjustedRapor);
 
             totRapor += rRound; countRapor++;
             if (rRound > maxRapor) maxRapor = rRound;
@@ -1490,7 +1640,7 @@ function hitungSemua() {
         rankCell.innerText = siswa.nilaiRaporCalc > -1 ? rankMap.get(siswa.nilaiRaporCalc) : '-';
     });
 
-    const footerColspan = isReviewMode ? 7 : 8;
+    const footerColspan = (isReviewMode ? 7 : 8) + (attActive ? 2 : 0);
     renderFooterStats(sumatifTotals, sumatifCounts, sumatifUnderKkm, footerColspan);
 }
 
@@ -1528,6 +1678,7 @@ function bukaModalRemedial() {
     const bobotParts = document.getElementById('bobot').value.split(':');
     const wSum = parseFloat(bobotParts[0]) / 100;
     const wSas = parseFloat(bobotParts[1]) / 100;
+    const attCfg = getAttendanceConfig();
 
     document.getElementById('remedialInfo').textContent = `${sekolah} | Mapel: ${mapel} | Kelas ${kelas} | TP ${tp} (${sem}) | KKM: ${kkm}`;
 
@@ -1545,10 +1696,13 @@ function bukaModalRemedial() {
         if (validNilai.length === 0 && sasVal === null) return;
 
         const rerataSum = validNilai.length > 0 ? validNilai.reduce((a, b) => a + b, 0) / validNilai.length : null;
-        let rapor = null;
-        if (rerataSum !== null && sasVal !== null) rapor = Math.round((rerataSum * wSum) + (sasVal * wSas));
-        else if (rerataSum !== null) rapor = Math.round(rerataSum);
-        else rapor = Math.round(sasVal);
+        let baseRapor = null;
+        if (rerataSum !== null && sasVal !== null) baseRapor = (rerataSum * wSum) + (sasVal * wSas);
+        else if (rerataSum !== null) baseRapor = rerataSum;
+        else if (sasVal !== null) baseRapor = sasVal;
+
+        const attRes = hitungPenyesuaianKehadiran(s.hadir, attCfg);
+        const rapor = Math.min(100, Math.max(0, Math.round(baseRapor + attRes.adj)));
 
         const weakPoints = [];
         nilaiArr.forEach((rawV, mIdx) => {
@@ -1559,6 +1713,9 @@ function bukaModalRemedial() {
         });
         if (sasVal !== null && sasVal < kkm) {
             weakPoints.push(`SAS (${sasVal})`);
+        }
+        if (isAttendanceEnabled() && attRes.adj < 0) {
+            weakPoints.push(`Kehadiran ${attRes.label}`);
         }
 
         if (rapor < kkm || weakPoints.length > 0) {
@@ -1653,6 +1810,14 @@ function buildLegerData(sekolahAktifNorm, kelasAktif, tpAktif, semAktif) {
         const bobotParts = (mObj.bobot || '50:50').split(':');
         const wSum = parseFloat(bobotParts[0]) / 100;
         const wSas = parseFloat(bobotParts[1]) / 100;
+        const mAttActive = Boolean(mObj.attEnabled);
+        const mAttCfg = {
+            totalDays: parseFloat(mObj.attTotalDays) || 100,
+            fullThreshold: parseFloat(mObj.attFullThreshold) || 100,
+            minThreshold: parseFloat(mObj.attMinThreshold) || 85,
+            bonusMax: parseFloat(mObj.attBonusMax) || 0,
+            penaltyMax: parseFloat(mObj.attPenaltyMax) || 0
+        };
 
         (mObj.dataSiswa || []).forEach(s => {
             const keySiswa = `${(s.nisn || '').trim()}|${(s.nama || '').trim()}`;
@@ -1664,11 +1829,22 @@ function buildLegerData(sekolahAktifNorm, kelasAktif, tpAktif, semAktif) {
             const rerataSum = valid.length > 0 ? valid.reduce((a, b) => a + b, 0) / valid.length : null;
             let rapor = null;
             if (rerataSum !== null && s.sas !== null && s.sas !== undefined && !isNaN(s.sas)) {
-                rapor = Math.round((rerataSum * wSum) + (parseFloat(s.sas) * wSas));
+                rapor = (rerataSum * wSum) + (parseFloat(s.sas) * wSas);
             } else if (rerataSum !== null) {
-                rapor = Math.round(rerataSum);
+                rapor = rerataSum;
             } else if (s.sas !== null && s.sas !== undefined && !isNaN(s.sas)) {
-                rapor = Math.round(parseFloat(s.sas));
+                rapor = parseFloat(s.sas);
+            }
+            if (rapor !== null) {
+                let adj = 0;
+                if (mAttActive && s.hadir !== null && s.hadir !== undefined && s.hadir !== '' && !isNaN(parseFloat(s.hadir))) {
+                    const pct = Math.min(100, (Math.max(0, parseFloat(s.hadir)) / mAttCfg.totalDays) * 100);
+                    if (pct >= mAttCfg.fullThreshold) adj = Math.round(mAttCfg.bonusMax);
+                    else if (pct < mAttCfg.minThreshold && mAttCfg.minThreshold > 0 && mAttCfg.penaltyMax > 0) {
+                        adj = -Math.round(mAttCfg.penaltyMax * Math.min(1, Math.max(0, (mAttCfg.minThreshold - pct) / mAttCfg.minThreshold)));
+                    }
+                }
+                rapor = Math.min(100, Math.max(0, Math.round(rapor + adj)));
             }
             siswaMap.get(keySiswa).nilaiMapel[mObj.mapel] = rapor;
         });
@@ -1799,6 +1975,14 @@ function buildMapelSheetData(mObj) {
     const bobotParts = String(mObj.bobot || '50:50').split(':');
     const wSum = parseFloat(bobotParts[0]) / 100;
     const wSas = parseFloat(bobotParts[1]) / 100;
+    const mAttActive = Boolean(mObj.attEnabled);
+    const mAttCfg = {
+        totalDays: parseFloat(mObj.attTotalDays) || 100,
+        fullThreshold: parseFloat(mObj.attFullThreshold) || 100,
+        minThreshold: parseFloat(mObj.attMinThreshold) || 85,
+        bonusMax: parseFloat(mObj.attBonusMax) || 0,
+        penaltyMax: parseFloat(mObj.attPenaltyMax) || 0
+    };
 
     let wsData = [
         [String(mObj.namaSekolah || '').toUpperCase()],
@@ -1810,15 +1994,21 @@ function buildMapelSheetData(mObj) {
 
     let row1 = ["No", "Urut", "NISN", "Nama Siswa", "L/P"];
     for (let i = 0; i < jmlMat; i++) row1.push("Sumatif Lingkup Materi");
-    row1.push("Nilai Akhir Sumatif", "Sumatif Akhir Semester", "", "Nilai Rapor", "Ranking", "Kompetensi Yang Sudah Dicapai", "Kompetensi Yang Perlu Ditingkatkan");
+    row1.push("Nilai Akhir Sumatif", "Sumatif Akhir Semester", "");
+    if (mAttActive) row1.push("Hadir", "Adj Hadir");
+    row1.push("Nilai Rapor", "Ranking", "Kompetensi Yang Sudah Dicapai", "Kompetensi Yang Perlu Ditingkatkan");
 
     let row2 = ["", "", "", "", ""];
     for (let i = 0; i < jmlMat; i++) row2.push(matArr[i] || `Materi ${i + 1}`);
-    row2.push("", "Nilai SAS", "Nilai TP Tertinggi (MAX)", "", "", "", "");
+    row2.push("", "Nilai SAS", "Nilai TP Tertinggi (MAX)");
+    if (mAttActive) row2.push("", "");
+    row2.push("", "", "", "");
 
     let row3 = ["", "", "", "", ""];
     for (let i = 1; i <= jmlMat; i++) row3.push(`Sumatif ${i}`);
-    row3.push("", "", "", "", "", "Nilai TP Terendah (< KKM)", "");
+    row3.push("", "", "", "");
+    if (mAttActive) row3.push("", "");
+    row3.push("", "Nilai TP Terendah (< KKM)", "");
 
     wsData.push(row1, row2, row3);
 
@@ -1827,6 +2017,7 @@ function buildMapelSheetData(mObj) {
         const validNilai = nilaiArr.filter(v => v !== null && v !== undefined && v !== '' && !isNaN(parseFloat(v))).map(v => parseFloat(v));
         const rerataSum = validNilai.length > 0 ? validNilai.reduce((a, b) => a + b, 0) / validNilai.length : null;
         const sasVal = (s.sas !== null && s.sas !== undefined && s.sas !== '' && !isNaN(parseFloat(s.sas))) ? parseFloat(s.sas) : null;
+        const hadirVal = (s.hadir !== null && s.hadir !== undefined && s.hadir !== '' && !isNaN(parseFloat(s.hadir))) ? parseFloat(s.hadir) : null;
 
         let maxVal = -1, maxIdx = -1, belowKkm = [];
         nilaiArr.forEach((rawV, idxM) => {
@@ -1837,13 +2028,22 @@ function buildMapelSheetData(mObj) {
             }
         });
 
+        let adj = 0;
+        if (mAttActive && hadirVal !== null) {
+            const pct = Math.min(100, (Math.max(0, hadirVal) / mAttCfg.totalDays) * 100);
+            if (pct >= mAttCfg.fullThreshold) adj = Math.round(mAttCfg.bonusMax);
+            else if (pct < mAttCfg.minThreshold && mAttCfg.minThreshold > 0 && mAttCfg.penaltyMax > 0) {
+                adj = -Math.round(mAttCfg.penaltyMax * Math.min(1, Math.max(0, (mAttCfg.minThreshold - pct) / mAttCfg.minThreshold)));
+            }
+        }
+
         let raporNum = null;
         if (rerataSum !== null && sasVal !== null) {
-            raporNum = Math.round((rerataSum * wSum) + (sasVal * wSas));
+            raporNum = Math.min(100, Math.max(0, Math.round((rerataSum * wSum) + (sasVal * wSas) + adj)));
         } else if (rerataSum !== null) {
-            raporNum = Math.round(rerataSum);
+            raporNum = Math.min(100, Math.max(0, Math.round(rerataSum + adj)));
         } else if (sasVal !== null) {
-            raporNum = Math.round(sasVal);
+            raporNum = Math.min(100, Math.max(0, Math.round(sasVal + adj)));
         }
 
         const dicapai = maxIdx !== -1 ? `Menunjukkan pemahaman dalam ${(matArr[maxIdx] || `Materi ${maxIdx + 1}`).trim()}` : '';
@@ -1855,6 +2055,8 @@ function buildMapelSheetData(mObj) {
             rerataRound: rerataSum !== null ? Math.round(rerataSum) : '',
             sasVal: sasVal !== null ? sasVal : '',
             maxTp: maxVal > -1 ? maxVal : '',
+            hadirVal: hadirVal !== null ? hadirVal : '',
+            adjLabel: mAttActive ? (adj > 0 ? `+${adj}` : `${adj}`) : '',
             raporNum,
             dicapai,
             ditingkatkan
@@ -1870,7 +2072,9 @@ function buildMapelSheetData(mObj) {
             const v = item.nilaiArr[i];
             rowSiswa.push((v !== null && v !== undefined && v !== '' && !isNaN(parseFloat(v))) ? parseFloat(v) : '');
         }
-        rowSiswa.push(item.rerataRound, item.sasVal, item.maxTp, item.raporNum !== null ? item.raporNum : '', rankVal, item.dicapai, item.ditingkatkan);
+        rowSiswa.push(item.rerataRound, item.sasVal, item.maxTp);
+        if (mAttActive) rowSiswa.push(item.hadirVal, item.adjLabel);
+        rowSiswa.push(item.raporNum !== null ? item.raporNum : '', rankVal, item.dicapai, item.ditingkatkan);
         wsData.push(rowSiswa);
     });
 
@@ -1937,6 +2141,7 @@ function buildSlipHtmlForIndex(idx) {
     const s = dataSiswa[idx];
     const tr = document.querySelector(`tr[data-siswa-index="${idx}"]`);
     if (!s || !tr) return '';
+    const attAdjText = isAttendanceEnabled() ? `<br><strong>Penyesuaian Kehadiran:</strong> ${escapeHtml(tr.querySelector('.cell-adj-hadir')?.innerText || '0')}` : '';
     return `
         <div class="slip-item">
             <div style="text-align:center; font-weight:bold; margin-bottom:10px; font-size:16px;">
@@ -1950,7 +2155,7 @@ function buildSlipHtmlForIndex(idx) {
             <hr>
             <p style="font-size:14px;">
             <strong>Nilai Akhir Sumatif:</strong> ${tr.querySelector('.cell-akhir-sumatif').innerText}<br>
-            <strong>Nilai SAS:</strong> ${s.sas !== null ? s.sas : '-'}<br>
+            <strong>Nilai SAS:</strong> ${s.sas !== null ? s.sas : '-'}${attAdjText}<br>
             <strong>Nilai Rapor:</strong> <span style="font-size:18px; font-weight:bold;">${tr.querySelector('.cell-nilai-rapor').innerText}</span> (Ranking: ${tr.querySelector('.cell-ranking').innerText})
             </p>
             <p style="font-size:13px;">
@@ -1972,6 +2177,7 @@ function cetakSlip(idx) {
     const tr = document.querySelector(`tr[data-siswa-index="${idx}"]`);
     const modal = document.getElementById('modalSlip');
     const content = document.getElementById('slipContent');
+    const attAdjText = isAttendanceEnabled() ? `<br><strong>Penyesuaian Kehadiran:</strong> ${escapeHtml(tr.querySelector('.cell-adj-hadir')?.innerText || '0')}` : '';
 
     content.innerHTML = `
         <div style="text-align:center; font-weight:bold; margin-bottom:10px;">
@@ -1983,7 +2189,7 @@ function cetakSlip(idx) {
         <strong>Mata Pelajaran:</strong> ${escapeHtml(document.getElementById('mapel').value)} (${escapeHtml(document.getElementById('semester').value)})</p>
         <hr>
         <p><strong>Nilai Akhir Sumatif (Rerata):</strong> ${tr.querySelector('.cell-akhir-sumatif').innerText}<br>
-        <strong>Nilai SAS:</strong> ${s.sas !== null ? s.sas : '-'}<br>
+        <strong>Nilai SAS:</strong> ${s.sas !== null ? s.sas : '-'}${attAdjText}<br>
         <strong>Nilai Rapor:</strong> <span style="font-size:16px; font-weight:bold; color:#2563eb;">${tr.querySelector('.cell-nilai-rapor').innerText}</span> (Ranking: ${tr.querySelector('.cell-ranking').innerText})</p>
         <p><strong>Capaian Kompetensi:</strong><br>
         - <em>Sudah Dicapai:</em> ${escapeHtml(tr.querySelector('.cell-desk-dicapai').innerText || '-')}<br>
@@ -2039,7 +2245,7 @@ function tambahSiswa() {
     const searchBox = document.getElementById('searchBox');
     if (searchBox) searchBox.value = '';
     isDataChanged = true;
-    dataSiswa.push({ nisn: "", nama: "", lp: "L", nilai: Array(jumlahMateri).fill(null), sas: null });
+    dataSiswa.push({ nisn: "", nama: "", lp: "L", hadir: null, nilai: Array(jumlahMateri).fill(null), sas: null });
     renderBody();
     hitungSemua();
 }
@@ -2105,6 +2311,7 @@ function prosesImporMassal() {
                 nisn: nisnVal,
                 nama: namaVal,
                 lp: lpVal === 'P' ? 'P' : 'L',
+                hadir: null,
                 nilai: Array(jumlahMateri).fill(null),
                 sas: null
             });
@@ -2153,6 +2360,7 @@ function importXLSXFile(e) {
                         nisn: String(row[2] || '').trim(),
                         nama: String(row[3]).trim(),
                         lp: lpClean === 'P' ? 'P' : 'L',
+                        hadir: null,
                         nilai: nilaiSumatif,
                         sas: sasVal
                     });
@@ -2261,6 +2469,7 @@ function simpanData() {
         nisn: String(s.nisn || '').trim(),
         nama: String(s.nama || '').trim(),
         lp: String(s.lp || 'L').trim().toUpperCase() === 'P' ? 'P' : 'L',
+        hadir: (s.hadir !== undefined && s.hadir !== null && s.hadir !== '' && !isNaN(parseFloat(s.hadir))) ? Math.max(0, parseFloat(s.hadir)) : null,
         nilai: Array.from({ length: jumlahMateri }, (_, idx) => {
             const v = Array.isArray(s.nilai) ? s.nilai[idx] : null;
             return (v !== undefined && v !== null && v !== '' && !isNaN(parseFloat(v))) ? parseFloat(v) : null;
@@ -2268,6 +2477,7 @@ function simpanData() {
         sas: (s.sas !== undefined && s.sas !== null && s.sas !== '' && !isNaN(parseFloat(s.sas))) ? parseFloat(s.sas) : null
     }));
 
+    const attCfg = getAttendanceConfig();
     const payload = {
         schemaVersion: SCHEMA_VERSION,
         updatedAt: new Date().toISOString(),
@@ -2279,6 +2489,12 @@ function simpanData() {
         kkm: document.getElementById('kkm').value,
         bobot: document.getElementById('bobot').value,
         rankMode: document.getElementById('rankMode').value,
+        attEnabled: isAttendanceEnabled(),
+        attTotalDays: attCfg.totalDays,
+        attFullThreshold: attCfg.fullThreshold,
+        attMinThreshold: attCfg.minThreshold,
+        attBonusMax: attCfg.bonusMax,
+        attPenaltyMax: attCfg.penaltyMax,
         namaKepsek: document.getElementById('namaKepsek').value,
         nipKepsek: document.getElementById('nipKepsek').value,
         kotaTgl: document.getElementById('kotaTgl').value,
@@ -2392,6 +2608,12 @@ function applyPayloadToForm(item) {
     document.getElementById('kkm').value = item.kkm || 75;
     if (item.bobot) document.getElementById('bobot').value = item.bobot;
     if (item.rankMode) document.getElementById('rankMode').value = item.rankMode;
+    if (item.attEnabled !== undefined) document.getElementById('attEnabled').value = item.attEnabled ? 'true' : 'false';
+    if (item.attTotalDays !== undefined) document.getElementById('attTotalDays').value = item.attTotalDays;
+    if (item.attFullThreshold !== undefined) document.getElementById('attFullThreshold').value = item.attFullThreshold;
+    if (item.attMinThreshold !== undefined) document.getElementById('attMinThreshold').value = item.attMinThreshold;
+    if (item.attBonusMax !== undefined) document.getElementById('attBonusMax').value = item.attBonusMax;
+    if (item.attPenaltyMax !== undefined) document.getElementById('attPenaltyMax').value = item.attPenaltyMax;
     if (item.namaKepsek) document.getElementById('namaKepsek').value = item.namaKepsek;
     if (item.nipKepsek) document.getElementById('nipKepsek').value = item.nipKepsek;
     if (item.kotaTgl) document.getElementById('kotaTgl').value = item.kotaTgl;
@@ -2478,12 +2700,19 @@ function importBackupJSON(e) {
 
 function exportToXLSX() {
     const mapel = document.getElementById('mapel').value, tp = document.getElementById('tp').value, kelas = document.getElementById('kelas').value, semester = document.getElementById('semester').value, kkm = document.getElementById('kkm').value;
+    const attActive = isAttendanceEnabled();
     let wsData = [[document.getElementById('namaSekolah').value.toUpperCase()], ["DAFTAR NILAI KURIKULUM MERDEKA"], ["Mata Pelajaran:", mapel, "", "Tahun Pelajaran:", tp, "", "Kelas:", kelas], ["Semester:", semester, "", "KKM:", kkm], []];
     let row1 = ["No", "Urut", "NISN", "Nama Siswa", "L/P"];
     for(let i=0; i<jumlahMateri; i++) row1.push("Sumatif Lingkup Materi");
-    row1.push("Nilai Akhir Sumatif", "Sumatif Akhir Semester", "", "Nilai Rapor", "Ranking", "Kompetensi Yang Sudah Dicapai", "Kompetensi Yang Perlu Ditingkatkan");
-    let row2 = ["", "", "", "", ""]; materiList.forEach(m => row2.push(m)); row2.push("", "Nilai SAS", "Nilai TP Tertinggi (MAX)", "", "", "", "");
-    let row3 = ["", "", "", "", ""]; for(let i=1; i<=jumlahMateri; i++) row3.push(`Sumatif ${i}`); row3.push("", "", "", "", "", "Nilai TP Terendah (< KKM)", "");
+    row1.push("Nilai Akhir Sumatif", "Sumatif Akhir Semester", "");
+    if (attActive) row1.push("Hadir", "Adj Hadir");
+    row1.push("Nilai Rapor", "Ranking", "Kompetensi Yang Sudah Dicapai", "Kompetensi Yang Perlu Ditingkatkan");
+    let row2 = ["", "", "", "", ""]; materiList.forEach(m => row2.push(m)); row2.push("", "Nilai SAS", "Nilai TP Tertinggi (MAX)");
+    if (attActive) row2.push("", "");
+    row2.push("", "", "", "");
+    let row3 = ["", "", "", "", ""]; for(let i=1; i<=jumlahMateri; i++) row3.push(`Sumatif ${i}`); row3.push("", "", "", "");
+    if (attActive) row3.push("", "");
+    row3.push("", "Nilai TP Terendah (< KKM)", "");
     wsData.push(row1, row2, row3);
 
     dataSiswa.forEach((s, idx) => {
@@ -2494,14 +2723,20 @@ function exportToXLSX() {
         const rank = tr ? (tr.querySelector('.cell-ranking').innerText === '-' ? '' : parseInt(tr.querySelector('.cell-ranking').innerText)) : '';
         let rowSiswa = [idx + 1, idx + 1, s.nisn || '', s.nama || '', s.lp || ''];
         for(let i=0; i<jumlahMateri; i++) rowSiswa.push(s.nilai[i] !== null && s.nilai[i] !== undefined ? s.nilai[i] : '');
-        rowSiswa.push(rerata, s.sas !== null ? s.sas : '', maxTp, rapor, rank, tr ? tr.querySelector('.cell-desk-dicapai').innerText : '', tr ? tr.querySelector('.cell-desk-ditingkatkan').innerText : '');
+        rowSiswa.push(rerata, s.sas !== null ? s.sas : '', maxTp);
+        if (attActive) {
+            rowSiswa.push(s.hadir !== null && s.hadir !== undefined ? s.hadir : '', tr ? tr.querySelector('.cell-adj-hadir').innerText : '0');
+        }
+        rowSiswa.push(rapor, rank, tr ? tr.querySelector('.cell-desk-dicapai').innerText : '', tr ? tr.querySelector('.cell-desk-ditingkatkan').innerText : '');
         wsData.push(rowSiswa);
     });
 
     const wb = XLSX.utils.book_new(), ws = XLSX.utils.aoa_to_sheet(wsData);
     let colWidths = [{ wch: 5 }, { wch: 6 }, { wch: 12 }, { wch: 28 }, { wch: 6 }];
     for(let i=0; i<jumlahMateri; i++) colWidths.push({ wch: 14 });
-    colWidths.push({ wch: 18 }, { wch: 12 }, { wch: 22 }, { wch: 12 }, { wch: 10 }, { wch: 35 }, { wch: 35 });
+    colWidths.push({ wch: 18 }, { wch: 12 }, { wch: 22 });
+    if (attActive) colWidths.push({ wch: 8 }, { wch: 10 });
+    colWidths.push({ wch: 12 }, { wch: 10 }, { wch: 35 }, { wch: 35 });
     ws['!cols'] = colWidths;
     XLSX.utils.book_append_sheet(wb, ws, "Daftar Nilai");
     XLSX.writeFile(wb, `Daftar_Nilai_${mapel}_Kelas${kelas}.xlsx`);
