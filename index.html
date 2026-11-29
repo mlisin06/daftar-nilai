@@ -110,9 +110,46 @@
         .search-wrap { display: inline-flex; align-items: center; gap: 4px; }
         .search-inp { padding: 7px 12px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 12.5px; width: 220px; max-width: 100%; background: var(--bg-card); color: var(--text-color); }
 
+        .sticky-hscroll-bar {
+            position: sticky;
+            top: 0;
+            z-index: 50;
+            width: 100%;
+            overflow-x: auto;
+            overflow-y: hidden;
+            height: 18px;
+            margin-bottom: 4px;
+            border: 1px solid #2563eb;
+            border-radius: 5px;
+            background: #e2e8f0;
+            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.14);
+        }
+        body.dark-mode .sticky-hscroll-bar {
+            background: #1e293b;
+            border-color: #60a5fa;
+        }
+        .sticky-hscroll-inner {
+            height: 1px;
+        }
+
         .table-responsive { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--border-color); }
         table.nilai-table { width: max-content; min-width: 100%; border-collapse: collapse; font-size: 12px; background: var(--bg-card); }
         table.nilai-table th, table.nilai-table td { border: 1px solid var(--border-color); padding: 6px 4px; text-align: center; vertical-align: middle; }
+
+        .sticky-col-nama {
+            position: sticky;
+            left: 0;
+            z-index: 15;
+            background-color: var(--bg-card);
+            box-shadow: 2px 0 4px rgba(15, 23, 42, 0.08);
+        }
+        thead .sticky-col-nama {
+            z-index: 25;
+            background-color: var(--hdr-blue);
+        }
+        tbody tr:hover .sticky-col-nama {
+            background-color: var(--bg-panel);
+        }
 
         .bg-blue-hdr { background-color: var(--hdr-blue); color: #ffffff; font-weight: bold; }
         .bg-blue-sub { background-color: var(--sub-blue); color: #ffffff; font-weight: bold; }
@@ -183,6 +220,7 @@
             body:not(.printing-leger) .btn-panel,
             body:not(.printing-leger) .quick-class-bar,
             body:not(.printing-leger) .filter-bar,
+            body:not(.printing-leger) .sticky-hscroll-bar,
             body:not(.printing-leger) .col-aksi,
             body:not(.printing-leger) .col-pilih,
             body:not(.printing-leger) .modal,
@@ -193,6 +231,7 @@
             body:not(.printing-leger) { padding: 0; background: #fff; color: #000; }
             body:not(.printing-leger) .container { box-shadow: none; padding: 0; background: #fff; }
             body:not(.printing-leger) .table-responsive { border: none; overflow: visible; }
+            body:not(.printing-leger) .sticky-col-nama { position: static; box-shadow: none; }
             body:not(.printing-leger) .print-signature { display: flex; }
             body:not(.printing-leger) input { border: none !important; }
             body:not(.printing-leger) .print-all-slips { display: block !important; }
@@ -390,6 +429,10 @@
             <button class="btn btn-gray" onclick="sortSiswa('rank')">Ranking (1-N)</button>
             <button class="btn btn-gray" onclick="sortSiswa('nisn')">NISN</button>
         </div>
+    </div>
+
+    <div id="stickyHScrollBar" class="sticky-hscroll-bar" title="Geser kiri-kanan tabel (tetap terlihat saat scroll halaman)">
+        <div id="stickyHScrollInner" class="sticky-hscroll-inner"></div>
     </div>
 
     <div class="table-responsive">
@@ -759,6 +802,41 @@ let isFocusMode = false;
 let legerExportRows = [];
 let legerExportHeaders = [];
 let lastRemedialText = '';
+let isSyncingScroll = false;
+
+function syncStickyScrollbars() {
+    const stickyBar = document.getElementById('stickyHScrollBar');
+    const stickyInner = document.getElementById('stickyHScrollInner');
+    const tblWrap = document.querySelector('.table-responsive');
+    const tbl = document.querySelector('table.nilai-table');
+    if (!stickyBar || !stickyInner || !tblWrap || !tbl) return;
+
+    const tblWidth = tbl.scrollWidth;
+    const wrapWidth = tblWrap.clientWidth;
+    stickyInner.style.width = tblWidth + 'px';
+    stickyBar.style.display = tblWidth > wrapWidth ? 'block' : 'none';
+
+    if (!stickyBar.dataset.bound) {
+        stickyBar.dataset.bound = '1';
+        tblWrap.dataset.bound = '1';
+
+        stickyBar.addEventListener('scroll', () => {
+            if (isSyncingScroll) return;
+            isSyncingScroll = true;
+            tblWrap.scrollLeft = stickyBar.scrollLeft;
+            isSyncingScroll = false;
+        });
+
+        tblWrap.addEventListener('scroll', () => {
+            if (isSyncingScroll) return;
+            isSyncingScroll = true;
+            stickyBar.scrollLeft = tblWrap.scrollLeft;
+            isSyncingScroll = false;
+        });
+
+        window.addEventListener('resize', syncStickyScrollbars);
+    }
+}
 
 function confirmDiscardUnsavedChanges(actionLabel = 'melanjutkan tindakan ini') {
     if (!isDataChanged || isReviewMode) return true;
@@ -877,6 +955,7 @@ function toggleFocusMode() {
     renderHeader();
     renderBody();
     hitungSemua();
+    syncStickyScrollbars();
 }
 
 function toggleReviewMode() {
@@ -900,6 +979,7 @@ function toggleReviewMode() {
     renderHeader();
     renderBody();
     hitungSemua();
+    syncStickyScrollbars();
 }
 
 function toggleDarkMode() {
@@ -912,6 +992,7 @@ function resetPencarian() {
         inp.value = '';
         renderBody();
         hitungSemua();
+        syncStickyScrollbars();
     }
 }
 
@@ -1262,6 +1343,7 @@ function salinSiswaDariKey(key) {
     document.getElementById('modalSalinSiswa').style.display = 'none';
     renderBody();
     hitungSemua();
+    syncStickyScrollbars();
     alert(`Berhasil menyalin ${dataSiswa.length} siswa dari ${item.mapel} Kelas ${item.kelas}.`);
 }
 
@@ -1335,6 +1417,7 @@ function toggleSelectAllSlips(checked) {
     }
     renderBody();
     hitungSemua();
+    syncStickyScrollbars();
 }
 
 function setAllSlipSelection(checked) {
@@ -1348,6 +1431,7 @@ function renderAll() {
     renderHeader();
     renderBody();
     hitungSemua();
+    syncStickyScrollbars();
 }
 
 function renderHeader() {
@@ -1369,7 +1453,7 @@ function renderHeader() {
             <th rowspan="3" class="col-pilih" style="width: 36px;" title="Pilih siswa untuk cetak slip"><input type="checkbox" id="chkSelectAllSlips" class="row-check" onchange="toggleSelectAllSlips(this.checked)"></th>
             <th rowspan="3" style="width: 35px;">No</th>
             <th rowspan="2" colspan="2" style="width: 110px;">Nomor</th>
-            <th rowspan="3" style="width: 200px;">Nama Siswa</th>
+            <th rowspan="3" class="sticky-col-nama" style="width: 200px;">Nama Siswa</th>
             <th rowspan="3" style="width: 40px;">L/P</th>
             <th id="thSumatifMain" colspan="${jumlahMateri}" class="bg-blue-hdr">Sumatif Lingkup Materi</th>
             <th rowspan="3" style="width: 65px;">Nilai Akhir Sumatif</th>
@@ -1429,7 +1513,7 @@ function renderBody() {
                 <td>${index + 1}</td>
                 <td><input type="text" class="cell-inp" value="${index + 1}" readonly></td>
                 <td><input type="text" class="cell-inp" value="${escapeAttr(siswa.nisn || '')}" ${isReviewMode ? 'disabled' : ''} oninput="dataSiswa[${index}].nisn=this.value; isDataChanged=true;"></td>
-                <td class="text-left"><input type="text" class="cell-inp nama-inp" value="${escapeAttr(siswa.nama || '')}" ${isReviewMode ? 'disabled' : ''} oninput="dataSiswa[${index}].nama=this.value; isDataChanged=true;"></td>
+                <td class="text-left sticky-col-nama"><input type="text" class="cell-inp nama-inp" value="${escapeAttr(siswa.nama || '')}" ${isReviewMode ? 'disabled' : ''} oninput="dataSiswa[${index}].nama=this.value; isDataChanged=true;"></td>
                 <td><input type="text" class="cell-inp" value="${escapeAttr(siswa.lp || '')}" ${isReviewMode ? 'disabled' : ''} oninput="dataSiswa[${index}].lp=this.value.trim().toUpperCase(); this.value=dataSiswa[${index}].lp; isDataChanged=true; hitungSemua();"></td>
                 ${nilaisTd}
                 <td class="cell-akhir-sumatif" style="font-weight:bold; background:var(--bg-panel);">-</td>
@@ -1481,6 +1565,7 @@ function handlePasteNilai(e, startRowIdx, startColIdx) {
     isDataChanged = true;
     renderBody();
     hitungSemua();
+    syncStickyScrollbars();
 }
 
 function handlePasteSas(e, startRowIdx) {
@@ -1509,6 +1594,7 @@ function handlePasteSas(e, startRowIdx) {
     isDataChanged = true;
     renderBody();
     hitungSemua();
+    syncStickyScrollbars();
 }
 
 function handlePasteHadir(e, startRowIdx) {
@@ -1537,6 +1623,7 @@ function handlePasteHadir(e, startRowIdx) {
     isDataChanged = true;
     renderBody();
     hitungSemua();
+    syncStickyScrollbars();
 }
 
 function updateDataSiswa(index) {
@@ -2208,7 +2295,7 @@ function sortSiswa(type) {
     if (type === 'nisn') dataSiswa.sort((a,b) => a.nisn.localeCompare(b.nisn));
     if (type === 'rank') dataSiswa.sort((a,b) => (b.nilaiRaporCalc||0) - (a.nilaiRaporCalc||0));
     selectedSlipIndices.clear();
-    renderBody(); hitungSemua();
+    renderBody(); hitungSemua(); syncStickyScrollbars();
 }
 
 function buildSlipHtmlForIndex(idx) {
@@ -2322,6 +2409,7 @@ function tambahSiswa() {
     dataSiswa.push({ nisn: "", nama: "", lp: "L", hadir: null, nilai: Array(jumlahMateri).fill(null), sas: null });
     renderBody();
     hitungSemua();
+    syncStickyScrollbars();
 }
 function hapusSiswa(index) {
     if (isReviewMode) return;
@@ -2336,6 +2424,7 @@ function hapusSiswa(index) {
         selectedSlipIndices = nextSet;
         renderBody();
         hitungSemua();
+        syncStickyScrollbars();
     }
 }
 
@@ -2397,6 +2486,7 @@ function prosesImporMassal() {
     isDataChanged = true;
     renderBody();
     hitungSemua();
+    syncStickyScrollbars();
     tutupModalImpor();
     if (added > 0) alert(`${added} baris data siswa ditambahkan ke tabel. Klik "Simpan Mapel" untuk menyimpan.`);
 }
@@ -2447,6 +2537,7 @@ function importXLSXFile(e) {
                 isDataChanged = true;
                 renderBody();
                 hitungSemua();
+                syncStickyScrollbars();
                 alert(`Berhasil mengimpor ${hasilImpor.length} data siswa beserta nilainya!`);
             }
         }
