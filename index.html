@@ -73,7 +73,8 @@
         .quick-class-bar select, .quick-class-bar input { padding: 6px 8px; border: 1px solid #93c5fd; border-radius: 4px; font-size: 12px; font-weight: 600; background: var(--bg-card); color: var(--text-color); }
 
         .review-banner { display: none; background: #fef3c7; border: 1px solid #f59e0b; color: #78350f; padding: 8px 14px; border-radius: 6px; margin-bottom: 12px; font-size: 12px; font-weight: 700; justify-content: space-between; align-items: center; gap: 10px; }
-        body.review-mode .edit-only-btn { display: none !important; }
+        body.review-mode .edit-only-btn,
+        body.review-mode .col-pilih { display: none !important; }
         body.review-mode .review-banner { display: flex; }
 
         .app-title { text-align: center; font-weight: 800; font-size: 20px; margin: 6px 0 14px; letter-spacing: 0.5px; text-transform: uppercase; }
@@ -112,6 +113,7 @@
         input.cell-inp.invalid-score { background-color: #fde047 !important; color: #713f12 !important; outline: 2px solid #dc2626; }
         input.nama-inp { text-align: left; padding-left: 6px; min-width: 150px; }
         input.materi-inp { font-weight: bold; text-align: center; }
+        input.row-check { width: 16px; height: 16px; cursor: pointer; vertical-align: middle; }
 
         .desk-cell { text-align: left !important; min-width: 240px; max-width: 320px; white-space: normal; line-height: 1.35; font-size: 11.5px; padding: 6px 8px !important; }
         .rank-cell { font-weight: bold; background: #fef08a !important; color: #854d0e; width: 60px; }
@@ -159,6 +161,7 @@
             body:not(.printing-leger) .quick-class-bar,
             body:not(.printing-leger) .filter-bar,
             body:not(.printing-leger) .col-aksi,
+            body:not(.printing-leger) .col-pilih,
             body:not(.printing-leger) .modal,
             body:not(.printing-leger) .stats-grid,
             body:not(.printing-leger) .review-banner { display: none !important; }
@@ -203,6 +206,7 @@
             <button class="btn btn-purple edit-only-btn" onclick="document.getElementById('importJsonFile').click()">📤 Restore</button>
             <input type="file" id="importJsonFile" accept=".json" style="display:none;" onchange="importBackupJSON(event)">
             <button class="btn btn-green" onclick="exportToXLSX()">📊 Ekspor .xlsx</button>
+            <button class="btn btn-purple" id="btnCetakTerpilih" onclick="cetakSlipTerpilih()">🖨️ Cetak Slip Terpilih (0)</button>
             <button class="btn btn-blue" onclick="cetakSemuaSlip()">🖨️ Cetak Semua Slip</button>
             <button class="btn btn-gray" onclick="window.print()">🖨️ Cetak Rekap</button>
             <button id="btnReviewMode" class="btn btn-amber" onclick="toggleReviewMode()">👁️ Mode Pantau</button>
@@ -310,6 +314,8 @@
             <button class="btn btn-gray" style="padding:6px 9px;" title="Bersihkan Pencarian" onclick="resetPencarian()">✕</button>
         </div>
         <div class="btn-group">
+            <button class="btn btn-gray" style="padding:6px 10px;" onclick="setAllSlipSelection(true)">☑️ Pilih Semua</button>
+            <button class="btn btn-gray" style="padding:6px 10px;" onclick="setAllSlipSelection(false)">⬜ Batal Pilih</button>
             <span style="font-size:12px; font-weight:bold;">Urutkan:</span>
             <button class="btn btn-gray" onclick="sortSiswa('nama')">Nama (A-Z)</button>
             <button class="btn btn-gray" onclick="sortSiswa('rank')">Ranking (1-N)</button>
@@ -629,6 +635,7 @@ const PRESET_TP = {
 let jumlahMateri = 3;
 let materiList = ["Materi 1", "Materi 2", "Materi 3"];
 let dataSiswa = [];
+let selectedSlipIndices = new Set();
 let isDataChanged = false;
 let isReviewMode = false;
 let legerExportRows = [];
@@ -689,7 +696,9 @@ function toggleReviewMode() {
         const el = document.getElementById(id);
         if (el) el.disabled = isReviewMode;
     });
+    renderHeader();
     renderBody();
+    hitungSemua();
 }
 
 function toggleDarkMode() {
@@ -759,6 +768,7 @@ function findMatchingKeyForClass(targetKelas) {
 
 function resetToEmptyClassSheet(targetKelas) {
     dataSiswa = [];
+    selectedSlipIndices.clear();
     jumlahMateri = 3;
     materiList = ["Materi 1", "Materi 2", "Materi 3"];
     isDataChanged = false;
@@ -819,6 +829,7 @@ function salinSiswaDariKey(key) {
     if (!item || !Array.isArray(item.dataSiswa)) return;
     const searchBox = document.getElementById('searchBox');
     if (searchBox) searchBox.value = '';
+    selectedSlipIndices.clear();
     dataSiswa = item.dataSiswa.map(s => ({
         nisn: s.nisn || '',
         nama: s.nama || '',
@@ -876,6 +887,39 @@ function terapkanPresetTP() {
     renderAll();
 }
 
+function syncSlipSelectionButton() {
+    const btn = document.getElementById('btnCetakTerpilih');
+    if (!btn) return;
+    const validCount = Array.from(selectedSlipIndices).filter(idx => idx >= 0 && idx < dataSiswa.length).length;
+    btn.textContent = `🖨️ Cetak Slip Terpilih (${validCount})`;
+
+    const masterCb = document.getElementById('chkSelectAllSlips');
+    if (masterCb) {
+        masterCb.checked = dataSiswa.length > 0 && validCount === dataSiswa.length;
+        masterCb.indeterminate = validCount > 0 && validCount < dataSiswa.length;
+    }
+}
+
+function toggleSlipSelection(index, checked) {
+    if (checked) selectedSlipIndices.add(index);
+    else selectedSlipIndices.delete(index);
+    syncSlipSelectionButton();
+}
+
+function toggleSelectAllSlips(checked) {
+    if (checked) {
+        dataSiswa.forEach((_, idx) => selectedSlipIndices.add(idx));
+    } else {
+        selectedSlipIndices.clear();
+    }
+    renderBody();
+    hitungSemua();
+}
+
+function setAllSlipSelection(checked) {
+    toggleSelectAllSlips(checked);
+}
+
 function renderAll() {
     updateFaseInfo();
     renderHeader();
@@ -894,6 +938,7 @@ function renderHeader() {
 
     thead.innerHTML = `
         <tr class="bg-blue-hdr">
+            <th rowspan="3" class="col-pilih" style="width: 36px;" title="Pilih siswa untuk cetak slip"><input type="checkbox" id="chkSelectAllSlips" class="row-check" onchange="toggleSelectAllSlips(this.checked)"></th>
             <th rowspan="3" style="width: 35px;">No</th>
             <th rowspan="2" colspan="2" style="width: 110px;">Nomor</th>
             <th rowspan="3" style="width: 200px;">Nama Siswa</th>
@@ -919,6 +964,7 @@ function renderHeader() {
             ${htmlSubSumatifTh}
         </tr>
     `;
+    syncSlipSelectionButton();
 }
 
 function renderBody() {
@@ -940,9 +986,11 @@ function renderBody() {
         const sasRaw = (siswa.sas !== null && siswa.sas !== undefined) ? siswa.sas : '';
         const sasNum = parseFloat(sasRaw);
         const sasInvalidCls = (sasRaw !== '' && (isNaN(sasNum) || sasNum < 0 || sasNum > 100)) ? 'invalid-score' : '';
+        const isChecked = selectedSlipIndices.has(index) ? 'checked' : '';
 
         tbody.innerHTML += `
             <tr data-siswa-index="${index}">
+                <td class="col-pilih"><input type="checkbox" class="row-check slip-row-check" ${isChecked} onchange="toggleSlipSelection(${index}, this.checked)"></td>
                 <td>${index + 1}</td>
                 <td><input type="text" class="cell-inp" value="${index + 1}" readonly></td>
                 <td><input type="text" class="cell-inp" value="${escapeAttr(siswa.nisn || '')}" ${isReviewMode ? 'disabled' : ''} oninput="dataSiswa[${index}].nisn=this.value; isDataChanged=true;"></td>
@@ -962,6 +1010,7 @@ function renderBody() {
                 </td>
             </tr>`;
     });
+    syncSlipSelectionButton();
 }
 
 function handlePasteNilai(e, startRowIdx, startColIdx) {
@@ -1179,10 +1228,11 @@ function hitungSemua() {
         rankCell.innerText = siswa.nilaiRaporCalc > -1 ? rankMap.get(siswa.nilaiRaporCalc) : '-';
     });
 
-    renderFooterStats(sumatifTotals, sumatifCounts, sumatifUnderKkm);
+    const footerColspan = isReviewMode ? 7 : 8;
+    renderFooterStats(sumatifTotals, sumatifCounts, sumatifUnderKkm, footerColspan);
 }
 
-function renderFooterStats(totals, counts, underKkm) {
+function renderFooterStats(totals, counts, underKkm, rightColspan = 8) {
     const tfoot = document.getElementById('tfootNilai');
     let avgCells = '', underCells = '';
 
@@ -1194,14 +1244,14 @@ function renderFooterStats(totals, counts, underKkm) {
 
     tfoot.innerHTML = `
         <tr>
-            <td colspan="5" class="bg-footer-stat" style="text-align:right; padding-right:10px;">Rata-Rata Materi:</td>
+            <td colspan="6" class="bg-footer-stat" style="text-align:right; padding-right:10px;">Rata-Rata Materi:</td>
             ${avgCells}
-            <td colspan="7" class="bg-footer-stat"></td>
+            <td colspan="${rightColspan}" class="bg-footer-stat"></td>
         </tr>
         <tr>
-            <td colspan="5" class="bg-footer-stat" style="text-align:right; padding-right:10px;">Belum Tuntas (&lt; KKM):</td>
+            <td colspan="6" class="bg-footer-stat" style="text-align:right; padding-right:10px;">Belum Tuntas (&lt; KKM):</td>
             ${underCells}
-            <td colspan="7" class="bg-footer-stat"></td>
+            <td colspan="${rightColspan}" class="bg-footer-stat"></td>
         </tr>
     `;
 }
@@ -1617,7 +1667,42 @@ function sortSiswa(type) {
     if (type === 'nama') dataSiswa.sort((a,b) => a.nama.localeCompare(b.nama));
     if (type === 'nisn') dataSiswa.sort((a,b) => a.nisn.localeCompare(b.nisn));
     if (type === 'rank') dataSiswa.sort((a,b) => (b.nilaiRaporCalc||0) - (a.nilaiRaporCalc||0));
+    selectedSlipIndices.clear();
     renderBody(); hitungSemua();
+}
+
+function buildSlipHtmlForIndex(idx) {
+    const s = dataSiswa[idx];
+    const tr = document.querySelector(`tr[data-siswa-index="${idx}"]`);
+    if (!s || !tr) return '';
+    return `
+        <div class="slip-item">
+            <div style="text-align:center; font-weight:bold; margin-bottom:10px; font-size:16px;">
+                ${escapeHtml(document.getElementById('namaSekolah').value.toUpperCase())}<br>
+                LAPORAN HASIL PENILAIAN SUMATIF & SAS
+            </div>
+            <hr>
+            <p style="font-size:14px;"><strong>Nama Siswa:</strong> ${escapeHtml(s.nama)}<br>
+            <strong>NISN:</strong> ${escapeHtml(s.nisn)} | <strong>Kelas:</strong> ${escapeHtml(document.getElementById('kelas').value)}<br>
+            <strong>Mata Pelajaran:</strong> ${escapeHtml(document.getElementById('mapel').value)} (${escapeHtml(document.getElementById('semester').value)} / TP ${escapeHtml(document.getElementById('tp').value)})</p>
+            <hr>
+            <p style="font-size:14px;">
+            <strong>Nilai Akhir Sumatif:</strong> ${tr.querySelector('.cell-akhir-sumatif').innerText}<br>
+            <strong>Nilai SAS:</strong> ${s.sas !== null ? s.sas : '-'}<br>
+            <strong>Nilai Rapor:</strong> <span style="font-size:18px; font-weight:bold;">${tr.querySelector('.cell-nilai-rapor').innerText}</span> (Ranking: ${tr.querySelector('.cell-ranking').innerText})
+            </p>
+            <p style="font-size:13px;">
+            <strong>Capaian Kompetensi:</strong><br>
+            - <em>Sudah Dicapai:</em> ${escapeHtml(tr.querySelector('.cell-desk-dicapai').innerText || '-')}<br>
+            - <em>Perlu Bimbingan:</em> ${escapeHtml(tr.querySelector('.cell-desk-ditingkatkan').innerText || '-')}
+            </p>
+            <br><br>
+            <div style="display:flex; justify-content:space-between; font-size:12px;">
+                <div>Mengetahui,<br>Kepala Sekolah<br><br><br><br><strong>${escapeHtml(document.getElementById('namaKepsek').value)}</strong></div>
+                <div>${escapeHtml(document.getElementById('kotaTgl').value)}<br>Guru Mata Pelajaran<br><br><br><br><strong>${escapeHtml(document.getElementById('namaGuru').value)}</strong></div>
+            </div>
+        </div>
+    `;
 }
 
 function cetakSlip(idx) {
@@ -1649,44 +1734,40 @@ function printSingleSlip() {
     window.print();
 }
 
+function cetakSlipTerpilih() {
+    const indices = Array.from(selectedSlipIndices)
+        .filter(idx => idx >= 0 && idx < dataSiswa.length)
+        .sort((a, b) => a - b);
+
+    if (indices.length === 0) {
+        alert('Silakan centang minimal satu siswa pada kolom Pilih terlebih dahulu.');
+        return;
+    }
+
+    const container = document.getElementById('printAllSlipsContainer');
+    container.innerHTML = '';
+    indices.forEach((idx) => {
+        container.innerHTML += buildSlipHtmlForIndex(idx);
+    });
+
+    window.print();
+    setTimeout(() => {
+        container.innerHTML = '';
+    }, 300);
+}
+
 function cetakSemuaSlip() {
     const container = document.getElementById('printAllSlipsContainer');
     container.innerHTML = '';
 
-    dataSiswa.forEach((s, idx) => {
-        const tr = document.querySelector(`tr[data-siswa-index="${idx}"]`);
-        if (!tr) return;
-        container.innerHTML += `
-            <div class="slip-item">
-                <div style="text-align:center; font-weight:bold; margin-bottom:10px; font-size:16px;">
-                    ${escapeHtml(document.getElementById('namaSekolah').value.toUpperCase())}<br>
-                    LAPORAN HASIL PENILAIAN SUMATIF & SAS
-                </div>
-                <hr>
-                <p style="font-size:14px;"><strong>Nama Siswa:</strong> ${escapeHtml(s.nama)}<br>
-                <strong>NISN:</strong> ${escapeHtml(s.nisn)} | <strong>Kelas:</strong> ${escapeHtml(document.getElementById('kelas').value)}<br>
-                <strong>Mata Pelajaran:</strong> ${escapeHtml(document.getElementById('mapel').value)} (${escapeHtml(document.getElementById('semester').value)} / TP ${escapeHtml(document.getElementById('tp').value)})</p>
-                <hr>
-                <p style="font-size:14px;">
-                <strong>Nilai Akhir Sumatif:</strong> ${tr.querySelector('.cell-akhir-sumatif').innerText}<br>
-                <strong>Nilai SAS:</strong> ${s.sas !== null ? s.sas : '-'}<br>
-                <strong>Nilai Rapor:</strong> <span style="font-size:18px; font-weight:bold;">${tr.querySelector('.cell-nilai-rapor').innerText}</span> (Ranking: ${tr.querySelector('.cell-ranking').innerText})
-                </p>
-                <p style="font-size:13px;">
-                <strong>Capaian Kompetensi:</strong><br>
-                - <em>Sudah Dicapai:</em> ${escapeHtml(tr.querySelector('.cell-desk-dicapai').innerText || '-')}<br>
-                - <em>Perlu Bimbingan:</em> ${escapeHtml(tr.querySelector('.cell-desk-ditingkatkan').innerText || '-')}
-                </p>
-                <br><br>
-                <div style="display:flex; justify-content:space-between; font-size:12px;">
-                    <div>Mengetahui,<br>Kepala Sekolah<br><br><br><br><strong>${escapeHtml(document.getElementById('namaKepsek').value)}</strong></div>
-                    <div>${escapeHtml(document.getElementById('kotaTgl').value)}<br>Guru Mata Pelajaran<br><br><br><br><strong>${escapeHtml(document.getElementById('namaGuru').value)}</strong></div>
-                </div>
-            </div>
-        `;
+    dataSiswa.forEach((_, idx) => {
+        container.innerHTML += buildSlipHtmlForIndex(idx);
     });
 
     window.print();
+    setTimeout(() => {
+        container.innerHTML = '';
+    }, 300);
 }
 
 function tambahMateri() { if (isReviewMode) return; isDataChanged = true; jumlahMateri++; materiList.push(`Materi ${jumlahMateri}`); dataSiswa.forEach(s => s.nilai.push(null)); renderAll(); }
@@ -1700,7 +1781,21 @@ function tambahSiswa() {
     renderBody();
     hitungSemua();
 }
-function hapusSiswa(index) { if (isReviewMode) return; if (confirm("Hapus data siswa ini?")) { isDataChanged = true; dataSiswa.splice(index, 1); renderBody(); hitungSemua(); } }
+function hapusSiswa(index) {
+    if (isReviewMode) return;
+    if (confirm("Hapus data siswa ini?")) {
+        isDataChanged = true;
+        dataSiswa.splice(index, 1);
+        const nextSet = new Set();
+        selectedSlipIndices.forEach(i => {
+            if (i < index) nextSet.add(i);
+            else if (i > index) nextSet.add(i - 1);
+        });
+        selectedSlipIndices = nextSet;
+        renderBody();
+        hitungSemua();
+    }
+}
 
 function lembarBaru() {
     if (isReviewMode) return;
@@ -1708,6 +1803,7 @@ function lembarBaru() {
         const searchBox = document.getElementById('searchBox');
         if (searchBox) searchBox.value = '';
         dataSiswa = [];
+        selectedSlipIndices.clear();
         jumlahMateri = 3;
         materiList = ["Materi 1", "Materi 2", "Materi 3"];
         renderAll();
@@ -1802,6 +1898,7 @@ function importXLSXFile(e) {
             }
             if (hasilImpor.length > 0) {
                 dataSiswa = hasilImpor;
+                selectedSlipIndices.clear();
                 isDataChanged = true;
                 renderBody();
                 hitungSemua();
@@ -2042,6 +2139,7 @@ function applyPayloadToForm(item) {
     jumlahMateri = item.jumlahMateri || 3;
     materiList = Array.isArray(item.materiList) && item.materiList.length ? item.materiList : ["Materi 1", "Materi 2", "Materi 3"];
     dataSiswa = Array.isArray(item.dataSiswa) ? item.dataSiswa.filter(Boolean) : [];
+    selectedSlipIndices.clear();
     renderAll();
     isDataChanged = false;
 }
