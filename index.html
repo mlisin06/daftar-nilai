@@ -207,7 +207,7 @@
         <table class="meta-table">
             <tr>
                 <td style="width: 110px;">Nama Sekolah</td><td style="width: 10px;">:</td>
-                <td style="width: 25%;"><input type="text" id="namaSekolah" value="SDN 03 Limbangan" oninput="isDataChanged=true;"></td>
+                <td style="width: 25%;"><input type="text" id="namaSekolah" value="SDN 03 Limbangan" oninput="isDataChanged=true; attachRealtimeListener(getKey());"></td>
                 <td style="width: 110px; padding-left: 15px;">Mata Pelajaran</td><td style="width: 10px;">:</td>
                 <td style="width: 25%;"><input type="text" id="mapel" value="PAIBP" oninput="attachRealtimeListener(getKey()); hitungSemua();"></td>
                 <td style="width: 70px; padding-left: 15px;">Kelas</td><td style="width: 10px;">:</td>
@@ -509,7 +509,7 @@ function getAllCombinedEntries() {
     return combined;
 }
 
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 
 const PRESET_TP = {
     A: {
@@ -578,6 +578,7 @@ function updateFaseInfo() {
 }
 
 function findMatchingKeyForClass(targetKelas) {
+    const curSekolahNorm = sanitizeFirebasePathSegment(document.getElementById('namaSekolah').value);
     const curMapelNorm = sanitizeFirebasePathSegment(document.getElementById('mapel').value);
     const curTpNorm = sanitizeFirebasePathSegment(document.getElementById('tp').value.replace('/', '-'));
     const curSemNorm = sanitizeFirebasePathSegment(document.getElementById('semester').value);
@@ -585,19 +586,28 @@ function findMatchingKeyForClass(targetKelas) {
     const entries = getAllCombinedEntries();
     const allKeys = Object.keys(entries);
 
-    const exactKey = `DN_${curMapelNorm}_KLS${sanitizeFirebasePathSegment(targetKelasStr)}_${curTpNorm}_${curSemNorm}`;
+    const exactKey = `DN_${curSekolahNorm}_${curMapelNorm}_KLS${sanitizeFirebasePathSegment(targetKelasStr)}_${curTpNorm}_${curSemNorm}`;
     if (entries[exactKey]) return exactKey;
 
     for (let k of allKeys) {
         const item = entries[k].data;
-        if (item && String(item.kelas || '').trim() === targetKelasStr && sanitizeFirebasePathSegment(item.mapel) === curMapelNorm) {
+        if (
+            item &&
+            sanitizeFirebasePathSegment(item.namaSekolah) === curSekolahNorm &&
+            String(item.kelas || '').trim() === targetKelasStr &&
+            sanitizeFirebasePathSegment(item.mapel) === curMapelNorm
+        ) {
             return k;
         }
     }
 
     for (let k of allKeys) {
         const item = entries[k].data;
-        if (item && String(item.kelas || '').trim() === targetKelasStr) {
+        if (
+            item &&
+            sanitizeFirebasePathSegment(item.namaSekolah) === curSekolahNorm &&
+            String(item.kelas || '').trim() === targetKelasStr
+        ) {
             return k;
         }
     }
@@ -619,6 +629,7 @@ function resetToEmptyClassSheet(targetKelas) {
 function pindahCepatKelas(targetKelas) {
     if (!targetKelas) return;
     const cleanKelas = String(targetKelas).trim();
+    const sekolahAktif = document.getElementById('namaSekolah').value.trim();
     document.getElementById('kelas').value = cleanKelas;
     updateFaseInfo();
 
@@ -631,7 +642,7 @@ function pindahCepatKelas(targetKelas) {
         muatMapel(matchedKey, false);
     } else {
         resetToEmptyClassSheet(cleanKelas);
-        alert(`Kelas ${cleanKelas} belum memiliki data tersimpan. Silakan input data siswa lalu klik Simpan Mapel.`);
+        alert(`Kelas ${cleanKelas} di ${sekolahAktif || 'sekolah ini'} belum memiliki data tersimpan. Silakan input data siswa lalu klik Simpan Mapel.`);
     }
     document.getElementById('quickKelas').value = "";
 }
@@ -649,7 +660,7 @@ function bukaModalSalinSiswa() {
             found++;
             box.innerHTML += `
                 <div class="saved-row">
-                    <div><strong>${escapeHtml(item.mapel)}</strong> - Kls ${escapeHtml(item.kelas)} (${jml} siswa) <span class="src-tag ${entries[k].source === 'Lokal' ? 'local-only' : ''}">${entries[k].source}</span></div>
+                    <div><strong>${escapeHtml(item.mapel)}</strong> - Kls ${escapeHtml(item.kelas)} (${escapeHtml(item.namaSekolah || '-')}) (${jml} siswa) <span class="src-tag ${entries[k].source === 'Lokal' ? 'local-only' : ''}">${entries[k].source}</span></div>
                     <button class="btn btn-blue" onclick="salinSiswaDariKey('${escapeAttr(k)}')">Salin ${jml} Siswa</button>
                 </div>`;
         }
@@ -1028,6 +1039,8 @@ function renderFooterStats(totals, counts, underKkm) {
 }
 
 function bukaModalLeger() {
+    const sekolahAktifNorm = sanitizeFirebasePathSegment(document.getElementById('namaSekolah').value);
+    const sekolahLabel = document.getElementById('namaSekolah').value.trim();
     const kelasAktif = document.getElementById('kelas').value.trim();
     const tpAktif = document.getElementById('tp').value.trim();
     const semAktif = document.getElementById('semester').value.trim();
@@ -1036,16 +1049,22 @@ function bukaModalLeger() {
     const mapelItems = [];
     Object.keys(entries).forEach((k) => {
         const obj = entries[k].data;
-        if (obj && String(obj.kelas).trim() === kelasAktif && String(obj.tp).trim() === tpAktif && String(obj.semester).trim() === semAktif) {
+        if (
+            obj &&
+            sanitizeFirebasePathSegment(obj.namaSekolah) === sekolahAktifNorm &&
+            String(obj.kelas).trim() === kelasAktif &&
+            String(obj.tp).trim() === tpAktif &&
+            String(obj.semester).trim() === semAktif
+        ) {
             mapelItems.push(obj);
         }
     });
 
-    document.getElementById('legerInfo').textContent = `Kelas ${kelasAktif} | TP ${tpAktif} | Semester ${semAktif} — Mapel tersimpan ditemukan: ${mapelItems.length}`;
+    document.getElementById('legerInfo').textContent = `${sekolahLabel} | Kelas ${kelasAktif} | TP ${tpAktif} | Semester ${semAktif} — Mapel tersimpan ditemukan: ${mapelItems.length}`;
     const wrap = document.getElementById('legerTableWrap');
 
     if (mapelItems.length === 0) {
-        wrap.innerHTML = `<p style="color:#64748b;">Belum ada data mata pelajaran yang disimpan untuk Kelas ${escapeHtml(kelasAktif)} (${escapeHtml(tpAktif)} ${escapeHtml(semAktif)}). Simpan minimal 1 mapel terlebih dahulu.</p>`;
+        wrap.innerHTML = `<p style="color:#64748b;">Belum ada data mata pelajaran yang disimpan untuk ${escapeHtml(sekolahLabel)} Kelas ${escapeHtml(kelasAktif)} (${escapeHtml(tpAktif)} ${escapeHtml(semAktif)}). Simpan minimal 1 mapel terlebih dahulu.</p>`;
         document.getElementById('modalLeger').style.display = 'flex';
         return;
     }
@@ -1336,11 +1355,12 @@ function checkStorageUsage() {
 }
 
 function getKey() {
+    const sekolahSeg = sanitizeFirebasePathSegment(document.getElementById('namaSekolah').value || 'SEKOLAH');
     const mapelSeg = sanitizeFirebasePathSegment(document.getElementById('mapel').value);
     const kelasSeg = sanitizeFirebasePathSegment(document.getElementById('kelas').value);
     const tpSeg = sanitizeFirebasePathSegment(document.getElementById('tp').value.replace('/', '-'));
     const semSeg = sanitizeFirebasePathSegment(document.getElementById('semester').value);
-    return `DN_${mapelSeg}_KLS${kelasSeg}_${tpSeg}_${semSeg}`;
+    return `DN_${sekolahSeg}_${mapelSeg}_KLS${kelasSeg}_${tpSeg}_${semSeg}`;
 }
 
 function simpanData() {
@@ -1359,7 +1379,7 @@ function simpanData() {
     const payload = {
         schemaVersion: SCHEMA_VERSION,
         updatedAt: new Date().toISOString(),
-        namaSekolah: document.getElementById('namaSekolah').value,
+        namaSekolah: document.getElementById('namaSekolah').value.trim(),
         mapel: document.getElementById('mapel').value.trim(),
         tp: document.getElementById('tp').value.trim(),
         kelas: String(document.getElementById('kelas').value || '').trim(),
@@ -1388,13 +1408,13 @@ function simpanData() {
         db.ref('daftar_nilai/' + key).set(payload).then(() => {
             attachRealtimeListener(key);
             setFirebaseStatus('☁️ Firebase: Tersinkron');
-            alert(`Data mapel ${payload.mapel} (Kelas ${payload.kelas}) berhasil disimpan & disinkronkan ke Firebase!`);
+            alert(`Data ${payload.namaSekolah} - Mapel ${payload.mapel} (Kelas ${payload.kelas}) berhasil disimpan & disinkronkan ke Firebase!`);
         }).catch(() => {
             setFirebaseStatus('☁️ Firebase: Gagal Sync (Tersimpan Lokal)', true);
             alert(`Data tersimpan di browser lokal, namun gagal sinkron ke Firebase (periksa aturan Realtime Database).`);
         });
     } else {
-        alert(`Data mapel ${payload.mapel} (Kelas ${payload.kelas}) berhasil disimpan ke browser lokal!`);
+        alert(`Data ${payload.namaSekolah} - Mapel ${payload.mapel} (Kelas ${payload.kelas}) berhasil disimpan ke browser lokal!`);
     }
 }
 
@@ -1413,7 +1433,7 @@ function bukaModalTersimpan() {
             const jmlSiswa = Array.isArray(item.dataSiswa) ? item.dataSiswa.length : 0;
             container.innerHTML += `
                 <div class="saved-row">
-                    <div><strong>${escapeHtml(item.mapel)}</strong> - Kls ${escapeHtml(item.kelas)} (${jmlSiswa} siswa) (${escapeHtml(item.tp)} / ${escapeHtml(item.semester)}) <span class="src-tag ${src === 'Lokal' ? 'local-only' : ''}">${src}</span></div>
+                    <div><strong>${escapeHtml(item.mapel)}</strong> - Kls ${escapeHtml(item.kelas)} (${escapeHtml(item.namaSekolah || '-')}) (${jmlSiswa} siswa) (${escapeHtml(item.tp)} / ${escapeHtml(item.semester)}) <span class="src-tag ${src === 'Lokal' ? 'local-only' : ''}">${src}</span></div>
                     <div>
                         <button class="btn btn-blue" onclick="muatMapel('${escapeAttr(k)}')">Buka</button>
                         <button class="btn btn-red" onclick="hapusStorage('${escapeAttr(k)}')">Hapus</button>
@@ -1427,7 +1447,7 @@ function tutupModalTersimpan() { document.getElementById('modalSaved').style.dis
 
 function applyPayloadToForm(item) {
     if (!item) return;
-    if (item.namaSekolah) document.getElementById('namaSekolah').value = item.namaSekolah;
+    if (item.namaSekolah !== undefined) document.getElementById('namaSekolah').value = item.namaSekolah;
     document.getElementById('mapel').value = item.mapel;
     document.getElementById('tp').value = item.tp;
     document.getElementById('kelas').value = String(item.kelas ?? '').trim();
@@ -1459,7 +1479,7 @@ function muatMapel(key, silent = false) {
     tutupModalTersimpan();
     if (!silent) {
         const jml = Array.isArray(item.dataSiswa) ? item.dataSiswa.length : 0;
-        alert(`Berhasil memuat data Mapel ${item.mapel} Kelas ${item.kelas} (${jml} siswa)`);
+        alert(`Berhasil memuat data ${item.namaSekolah || ''} - Mapel ${item.mapel} Kelas ${item.kelas} (${jml} siswa)`);
     }
 }
 
