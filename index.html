@@ -77,6 +77,11 @@
         body.review-mode .col-pilih { display: none !important; }
         body.review-mode .review-banner { display: flex; }
 
+        .focus-banner { display: none; background: #e0e7ff; border: 1px solid #6366f1; color: #1e1b4b; padding: 8px 14px; border-radius: 6px; margin-bottom: 12px; font-size: 12px; font-weight: 700; justify-content: space-between; align-items: center; gap: 10px; }
+        body.dark-mode .focus-banner { background: #1e1b4b; border-color: #818cf8; color: #e0e7ff; }
+        body.focus-mode .focus-banner { display: flex; }
+        body.focus-mode .col-focus-hide { display: none !important; }
+
         .app-title { text-align: center; font-weight: 800; font-size: 20px; margin: 6px 0 14px; letter-spacing: 0.5px; text-transform: uppercase; }
 
         .meta-card { background: var(--bg-panel); padding: 14px; border-radius: 6px; border: 1px solid #e2e8f0; margin-bottom: 16px; }
@@ -182,7 +187,9 @@
             body:not(.printing-leger) .col-pilih,
             body:not(.printing-leger) .modal,
             body:not(.printing-leger) .stats-grid,
-            body:not(.printing-leger) .review-banner { display: none !important; }
+            body:not(.printing-leger) .review-banner,
+            body:not(.printing-leger) .focus-banner { display: none !important; }
+            body:not(.printing-leger) .col-focus-hide { display: table-cell !important; }
             body:not(.printing-leger) { padding: 0; background: #fff; color: #000; }
             body:not(.printing-leger) .container { box-shadow: none; padding: 0; background: #fff; }
             body:not(.printing-leger) .table-responsive { border: none; overflow: visible; }
@@ -198,6 +205,11 @@
     <div id="reviewBanner" class="review-banner">
         <span>👁️ Mode Pantau / Tampilan Rapi Kepala Sekolah Aktif (Edit & Hapus Disembunyikan)</span>
         <button class="btn btn-dark" style="padding:4px 10px;" onclick="toggleReviewMode()">Keluar Mode Pantau</button>
+    </div>
+
+    <div id="focusBanner" class="focus-banner">
+        <span>🎯 Mode Fokus Input Nilai Aktif (Kolom Ranking, Deskripsi Capaian & Aksi Disembunyikan Sementara)</span>
+        <button class="btn btn-blue" style="padding:4px 10px;" onclick="toggleFocusMode()">Kembali ke Tampilan Penuh</button>
     </div>
 
     <div class="btn-panel">
@@ -229,6 +241,7 @@
             <button class="btn btn-purple" id="btnCetakTerpilih" onclick="cetakSlipTerpilih()">🖨️ Cetak Slip Terpilih (0)</button>
             <button class="btn btn-blue" onclick="cetakSemuaSlip()">🖨️ Cetak Semua Slip</button>
             <button class="btn btn-gray" onclick="window.print()">🖨️ Cetak Rekap</button>
+            <button id="btnFocusMode" class="btn btn-blue edit-only-btn" onclick="toggleFocusMode()">🎯 Fokus Input</button>
             <button id="btnReviewMode" class="btn btn-amber" onclick="toggleReviewMode()">👁️ Mode Pantau</button>
             <button class="btn btn-dark" onclick="toggleDarkMode()">🌙 Mode Gelap</button>
         </div>
@@ -742,6 +755,7 @@ let dataSiswa = [];
 let selectedSlipIndices = new Set();
 let isDataChanged = false;
 let isReviewMode = false;
+let isFocusMode = false;
 let legerExportRows = [];
 let legerExportHeaders = [];
 let lastRemedialText = '';
@@ -844,8 +858,29 @@ function handleScoreKeyDown(e, selectorClass) {
     }
 }
 
+function syncFocusButtonText() {
+    const btn = document.getElementById('btnFocusMode');
+    if (!btn) return;
+    btn.textContent = isFocusMode ? '📋 Tampilan Penuh' : '🎯 Fokus Input';
+}
+
+function toggleFocusMode() {
+    if (isReviewMode && !isFocusMode) return;
+    isFocusMode = !isFocusMode;
+    document.body.classList.toggle('focus-mode', isFocusMode);
+    syncFocusButtonText();
+    renderHeader();
+    renderBody();
+    hitungSemua();
+}
+
 function toggleReviewMode() {
     isReviewMode = !isReviewMode;
+    if (isReviewMode && isFocusMode) {
+        isFocusMode = false;
+        document.body.classList.remove('focus-mode');
+        syncFocusButtonText();
+    }
     document.body.classList.toggle('review-mode', isReviewMode);
     const btn = document.getElementById('btnReviewMode');
     if (btn) {
@@ -1299,6 +1334,7 @@ function setAllSlipSelection(checked) {
 function renderAll() {
     updateFaseInfo();
     syncAttendanceModeUI();
+    syncFocusButtonText();
     renderHeader();
     renderBody();
     hitungSemua();
@@ -1330,10 +1366,10 @@ function renderHeader() {
             <th colspan="2" class="bg-blue-hdr" style="width: 130px;">Sumatif Akhir Semester</th>
             ${attCols}
             <th rowspan="3" style="width: 65px;">Nilai Rapor</th>
-            <th rowspan="3" style="width: 60px;" class="rank-cell">Ranking</th>
-            <th class="bg-orange-hdr" style="width: 260px;">Kompetensi Yang Sudah Dicapai</th>
-            <th class="bg-orange-hdr" style="width: 260px;">Kompetensi Yang Perlu Ditingkatkan</th>
-            <th rowspan="3" class="col-aksi edit-only-btn" style="width: 80px;">Aksi</th>
+            <th rowspan="3" style="width: 60px;" class="rank-cell col-focus-hide">Ranking</th>
+            <th class="bg-orange-hdr col-focus-hide" style="width: 260px;">Kompetensi Yang Sudah Dicapai</th>
+            <th class="bg-orange-hdr col-focus-hide" style="width: 260px;">Kompetensi Yang Perlu Ditingkatkan</th>
+            <th rowspan="3" class="col-aksi edit-only-btn col-focus-hide" style="width: 80px;">Aksi</th>
         </tr>
         <tr class="bg-blue-hdr">
             ${htmlMateriTh}
@@ -1391,10 +1427,10 @@ function renderBody() {
                 <td class="cell-max-tp" style="font-weight:bold; background:var(--bg-panel);">-</td>
                 ${attCells}
                 <td class="cell-nilai-rapor" style="font-weight:bold; background:var(--bg-panel);">-</td>
-                <td class="cell-ranking rank-cell">-</td>
-                <td class="desk-cell cell-desk-dicapai"></td>
-                <td class="desk-cell cell-desk-ditingkatkan"></td>
-                <td class="col-aksi edit-only-btn">
+                <td class="cell-ranking rank-cell col-focus-hide">-</td>
+                <td class="desk-cell cell-desk-dicapai col-focus-hide"></td>
+                <td class="desk-cell cell-desk-ditingkatkan col-focus-hide"></td>
+                <td class="col-aksi edit-only-btn col-focus-hide">
                     <button class="btn btn-blue" style="padding:2px 5px;" title="Lihat Slip" onclick="cetakSlip(${index})">📄</button>
                     <button class="btn btn-red" style="padding:2px 5px;" title="Hapus" onclick="hapusSiswa(${index})">✕</button>
                 </td>
@@ -1640,7 +1676,7 @@ function hitungSemua() {
         rankCell.innerText = siswa.nilaiRaporCalc > -1 ? rankMap.get(siswa.nilaiRaporCalc) : '-';
     });
 
-    const footerColspan = (isReviewMode ? 7 : 8) + (attActive ? 2 : 0);
+    const footerColspan = (isFocusMode ? 4 : (isReviewMode ? 7 : 8)) + (attActive ? 2 : 0);
     renderFooterStats(sumatifTotals, sumatifCounts, sumatifUnderKkm, footerColspan);
 }
 
