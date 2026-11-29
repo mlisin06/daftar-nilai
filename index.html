@@ -138,6 +138,13 @@
         .remedial-card h4 { margin: 0 0 8px; font-size: 13px; }
         .remedial-list { margin: 0; padding-left: 18px; font-size: 12px; line-height: 1.5; }
 
+        .calc-box { background: var(--bg-panel); border: 1px solid #cbd5e1; border-radius: 6px; padding: 12px; margin-bottom: 12px; }
+        .calc-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-bottom: 10px; }
+        .calc-controls label { display: block; font-size: 11px; font-weight: 700; margin-bottom: 4px; }
+        .calc-controls select, .calc-controls input { width: 100%; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 12px; background: var(--bg-card); color: var(--text-color); }
+        .calc-result { background: #eff6ff; border: 1px solid #bfdbfe; color: #0f172a; padding: 10px 12px; border-radius: 6px; font-size: 12.5px; line-height: 1.5; }
+        body.dark-mode .calc-result { background: #172554; border-color: #1e40af; color: #f8fafc; }
+
         .slip-item { page-break-after: always; padding: 20px; border: 1px solid #cbd5e1; margin-bottom: 20px; border-radius: 6px; }
         .slip-item:last-child { page-break-after: avoid; }
 
@@ -198,8 +205,10 @@
             <span id="lastBackupBadge" class="backup-info">🕒 Backup: Belum ada</span>
             <button class="btn btn-green edit-only-btn" title="Pintasan: Alt + S" onclick="simpanData()">💾 Simpan Mapel</button>
             <button class="btn btn-gray" onclick="bukaModalTersimpan()">📂 Mapel Tersimpan</button>
+            <button class="btn btn-purple" onclick="bukaModalGlobalSearch()">🌐 Cari Lintas Sekolah</button>
             <button class="btn btn-blue" onclick="bukaModalLeger()">📊 Leger Kelas</button>
             <button class="btn btn-amber" onclick="bukaModalRemedial()">🛠️ Remedial & Tuntas</button>
+            <button class="btn btn-amber" onclick="bukaModalKalkulatorTarget()">🎯 Target KKM</button>
             <button class="btn btn-green" onclick="exportAllMapelLegerXLSX()">📚 Ekspor Semua (.xlsx)</button>
             <button class="btn btn-gray edit-only-btn" onclick="lembarBaru()">📄 Lembar Baru</button>
             <button class="btn btn-purple" onclick="exportBackupJSON()">📥 Backup</button>
@@ -348,13 +357,61 @@
 <div id="printAllSlipsContainer" class="print-all-slips" style="display:none;"></div>
 <div id="printLegerContainer"></div>
 
+<div id="modalKalkulatorTarget" class="modal">
+    <div class="modal-box" style="max-width:680px;">
+        <h3 style="margin-top:0;">🎯 Kalkulator Target Nilai Remedial & KKM</h3>
+        <p style="font-size:12px; color:#64748b; margin-top:0;">Hitung target nilai remedial yang dibutuhkan siswa agar mencapai batas KKM aktif.</p>
+        <div class="calc-box">
+            <div class="calc-controls">
+                <div>
+                    <label>Pilih Siswa</label>
+                    <select id="calcSiswaSelect" onchange="hitungTargetRemedial()"></select>
+                </div>
+                <div>
+                    <label>Mode Simulasi Target</label>
+                    <select id="calcModeSelect" onchange="hitungTargetRemedial()">
+                        <option value="sumatif_materi">Perbaiki Nilai Sumatif di Bawah KKM</option>
+                        <option value="sas_target">Hitung Target Nilai SAS untuk KKM Rapor</option>
+                    </select>
+                </div>
+                <div>
+                    <label>Target KKM Acuan</label>
+                    <input type="number" id="calcTargetKkm" min="0" max="100" oninput="hitungTargetRemedial()">
+                </div>
+            </div>
+            <div id="calcResultBox" class="calc-result">Pilih siswa untuk melihat perhitungan target nilai.</div>
+        </div>
+        <div style="margin-top:14px; text-align:right;">
+            <button class="btn btn-gray" onclick="document.getElementById('modalKalkulatorTarget').style.display='none'">Tutup</button>
+        </div>
+    </div>
+</div>
+
+<div id="modalGlobalSearch" class="modal">
+    <div class="modal-box" style="max-width:860px;">
+        <h3 style="margin-top:0;">🌐 Pencarian Global & Arsip Lintas Sekolah</h3>
+        <p style="font-size:12px; color:#64748b; margin-top:0;">Cari nama siswa atau NISN di seluruh sekolah, kelas, semester, dan mapel yang tersimpan (Lokal & Firebase).</p>
+        <div style="display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap;">
+            <input type="text" id="globalSearchInput" class="search-inp" style="flex:1; min-width:220px;" placeholder="Ketik nama siswa atau NISN..." oninput="renderGlobalSearchResults()">
+            <button class="btn btn-gray" onclick="document.getElementById('globalSearchInput').value=''; renderGlobalSearchResults();">Reset</button>
+        </div>
+        <div id="globalSearchResults"></div>
+        <div style="margin-top:16px; text-align:right;">
+            <button class="btn btn-gray" onclick="document.getElementById('modalGlobalSearch').style.display='none'">Tutup</button>
+        </div>
+    </div>
+</div>
+
 <div id="modalRemedial" class="modal">
     <div class="modal-box" style="max-width:860px;">
         <h3 style="margin-top:0;">🛠️ Rekap Ketuntasan, Remedial & Pengayaan</h3>
         <p id="remedialInfo" style="font-size:12px; color:#64748b; margin-top:0;"></p>
         <div id="remedialContent"></div>
         <div style="margin-top:16px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px;">
-            <button class="btn btn-blue" onclick="salinDaftarRemedial()">📋 Salin Daftar Remedial</button>
+            <div class="btn-group">
+                <button class="btn btn-blue" onclick="salinDaftarRemedial()">📋 Salin Daftar Remedial</button>
+                <button class="btn btn-amber" onclick="document.getElementById('modalRemedial').style.display='none'; bukaModalKalkulatorTarget();">🎯 Kalkulator Target KKM</button>
+            </div>
             <button class="btn btn-gray" onclick="document.getElementById('modalRemedial').style.display='none'">Tutup</button>
         </div>
     </div>
@@ -798,6 +855,211 @@ function pindahCepatKelas(targetKelas) {
         alert(`Kelas ${cleanKelas} di ${sekolahAktif || 'sekolah ini'} belum memiliki data tersimpan. Silakan input data siswa lalu klik Simpan Mapel.`);
     }
     document.getElementById('quickKelas').value = "";
+}
+
+function bukaModalKalkulatorTarget() {
+    const kkmAktif = isNaN(parseFloat(document.getElementById('kkm').value)) ? 75 : parseFloat(document.getElementById('kkm').value);
+    document.getElementById('calcTargetKkm').value = kkmAktif;
+
+    const sel = document.getElementById('calcSiswaSelect');
+    sel.innerHTML = '';
+
+    const validIndices = [];
+    (dataSiswa || []).forEach((s, idx) => {
+        if (s && String(s.nama || '').trim()) validIndices.push(idx);
+    });
+
+    if (validIndices.length === 0) {
+        sel.innerHTML = '<option value="">Tidak ada data siswa</option>';
+        document.getElementById('calcResultBox').innerHTML = 'Silakan tambahkan atau muat data siswa terlebih dahulu.';
+        document.getElementById('modalKalkulatorTarget').style.display = 'flex';
+        return;
+    }
+
+    let firstRemedialIdx = validIndices[0];
+    const bobotParts = document.getElementById('bobot').value.split(':');
+    const wSum = parseFloat(bobotParts[0]) / 100;
+    const wSas = parseFloat(bobotParts[1]) / 100;
+    let foundRemedial = false;
+
+    validIndices.forEach((idx) => {
+        const s = dataSiswa[idx];
+        const nilaiArr = Array.isArray(s.nilai) ? s.nilai : [];
+        const validNilai = nilaiArr.filter(v => v !== null && v !== undefined && v !== '' && !isNaN(parseFloat(v))).map(v => parseFloat(v));
+        const sasVal = (s.sas !== null && s.sas !== undefined && s.sas !== '' && !isNaN(parseFloat(s.sas))) ? parseFloat(s.sas) : null;
+        const rerataSum = validNilai.length > 0 ? validNilai.reduce((a, b) => a + b, 0) / validNilai.length : null;
+        let rapor = null;
+        if (rerataSum !== null && sasVal !== null) rapor = Math.round((rerataSum * wSum) + (sasVal * wSas));
+        else if (rerataSum !== null) rapor = Math.round(rerataSum);
+        else if (sasVal !== null) rapor = Math.round(sasVal);
+
+        const hasLow = nilaiArr.some(v => v !== null && v !== undefined && v !== '' && !isNaN(parseFloat(v)) && parseFloat(v) < kkmAktif) || (rapor !== null && rapor < kkmAktif);
+        if (!foundRemedial && hasLow) {
+            firstRemedialIdx = idx;
+            foundRemedial = true;
+        }
+
+        const opt = document.createElement('option');
+        opt.value = String(idx);
+        opt.textContent = `${idx + 1}. ${s.nama}${rapor !== null ? ` (Rapor: ${rapor})` : ''}`;
+        sel.appendChild(opt);
+    });
+
+    sel.value = String(firstRemedialIdx);
+    hitungTargetRemedial();
+    document.getElementById('modalKalkulatorTarget').style.display = 'flex';
+}
+
+function hitungTargetRemedial() {
+    const idxStr = document.getElementById('calcSiswaSelect').value;
+    const idx = parseInt(idxStr, 10);
+    const s = (!isNaN(idx) && dataSiswa[idx]) ? dataSiswa[idx] : null;
+    const resBox = document.getElementById('calcResultBox');
+    if (!s) {
+        resBox.innerHTML = 'Pilih siswa untuk melihat perhitungan target nilai.';
+        return;
+    }
+
+    const mode = document.getElementById('calcModeSelect').value;
+    const targetKkm = isNaN(parseFloat(document.getElementById('calcTargetKkm').value)) ? 75 : parseFloat(document.getElementById('calcTargetKkm').value);
+    const bobotParts = document.getElementById('bobot').value.split(':');
+    const wSum = parseFloat(bobotParts[0]) / 100;
+    const wSas = parseFloat(bobotParts[1]) / 100;
+
+    const nilaiArr = Array.isArray(s.nilai) ? s.nilai : [];
+    const sasVal = (s.sas !== null && s.sas !== undefined && s.sas !== '' && !isNaN(parseFloat(s.sas))) ? parseFloat(s.sas) : null;
+
+    if (mode === 'sas_target') {
+        const validNilai = nilaiArr.filter(v => v !== null && v !== undefined && v !== '' && !isNaN(parseFloat(v))).map(v => parseFloat(v));
+        const rerataSum = validNilai.length > 0 ? validNilai.reduce((a, b) => a + b, 0) / validNilai.length : null;
+        if (rerataSum === null) {
+            resBox.innerHTML = `<strong>${escapeHtml(s.nama)}</strong> belum memiliki nilai sumatif untuk menghitung target SAS.`;
+            return;
+        }
+        if (wSas <= 0) {
+            const raporNow = Math.round(rerataSum);
+            resBox.innerHTML = `Bobot SAS saat ini 0%. Nilai sumatif rata-rata <strong>${escapeHtml(s.nama)}</strong> adalah <strong>${rerataSum.toFixed(1)}</strong> (Rapor: <strong>${raporNow}</strong>).`;
+            return;
+        }
+        const neededSas = Math.ceil((targetKkm - (rerataSum * wSum)) / wSas);
+        if (neededSas <= 0) {
+            resBox.innerHTML = `✅ Nilai sumatif <strong>${escapeHtml(s.nama)}</strong> (rerata ${rerataSum.toFixed(1)}) sudah mencukupi target KKM <strong>${targetKkm}</strong> meskipun tanpa nilai SAS tinggi.`;
+        } else if (neededSas > 100) {
+            resBox.innerHTML = `⚠️ Rerata sumatif <strong>${escapeHtml(s.nama)}</strong> saat ini <strong>${rerataSum.toFixed(1)}</strong>. Target KKM <strong>${targetKkm}</strong> membutuhkan nilai SAS di atas 100 (<strong>${neededSas}</strong>) — disarankan melakukan remedial sumatif terlebih dahulu.`;
+        } else {
+            resBox.innerHTML = `🎯 Rerata sumatif <strong>${escapeHtml(s.nama)}</strong>: <strong>${rerataSum.toFixed(1)}</strong> (Bobot ${Math.round(wSum*100)}% : ${Math.round(wSas*100)}%).<br>Untuk mencapai nilai rapor minimal <strong>${targetKkm}</strong>, target nilai SAS minimal adalah <strong>${neededSas}</strong>.`;
+        }
+        return;
+    }
+
+    const lowIndices = [];
+    let otherSum = 0;
+    let otherCount = 0;
+
+    for (let m = 0; m < jumlahMateri; m++) {
+        const rawV = nilaiArr[m];
+        const numV = (rawV !== null && rawV !== undefined && rawV !== '' && !isNaN(parseFloat(rawV))) ? parseFloat(rawV) : null;
+        if (numV !== null && numV < targetKkm) {
+            lowIndices.push({ m, label: materiList[m] || `Materi ${m + 1}`, score: numV });
+        } else if (numV !== null) {
+            otherSum += numV;
+            otherCount++;
+        }
+    }
+
+    if (lowIndices.length === 0) {
+        resBox.innerHTML = `✅ Semua nilai sumatif yang terisi untuk <strong>${escapeHtml(s.nama)}</strong> sudah ≥ KKM (<strong>${targetKkm}</strong>). Tidak ada materi yang perlu target remedial.`;
+        return;
+    }
+
+    const totalSlots = otherCount + lowIndices.length;
+    const neededTotalForSumatif = targetKkm * totalSlots;
+    const neededSumOnLow = neededTotalForSumatif - otherSum;
+    const minAvgLow = neededSumOnLow / lowIndices.length;
+
+    const detailList = lowIndices.map(item => {
+        const singleTarget = Math.max(targetKkm, Math.ceil(targetKkm * 2 - item.score));
+        const cappedTarget = Math.min(100, singleTarget);
+        return `<li><strong>${escapeHtml(item.label)}</strong> (Nilai awal: <strong>${item.score}</strong>) → target nilai remedial materi ini: <strong>${cappedTarget}</strong></li>`;
+    }).join('');
+
+    const avgTargetText = minAvgLow <= 0 ? 'Sudah terpenuhi' : (minAvgLow > 100 ? `${Math.ceil(minAvgLow)} (di atas 100 — perlu perbaikan bertahap)` : `${Math.ceil(minAvgLow)}`);
+
+    resBox.innerHTML = `
+        <strong>${escapeHtml(s.nama)}</strong> — Target KKM: <strong>${targetKkm}</strong><br>
+        Rata-rata minimal untuk ${lowIndices.length} materi yang diperbaiki agar rerata sumatif mencapai ${targetKkm}: <strong>${avgTargetText}</strong>
+        <ul style="margin:6px 0 0; padding-left:18px;">${detailList}</ul>
+    `;
+}
+
+function bukaModalGlobalSearch() {
+    document.getElementById('modalGlobalSearch').style.display = 'flex';
+    const inp = document.getElementById('globalSearchInput');
+    if (inp) inp.focus();
+    renderGlobalSearchResults();
+}
+
+function renderGlobalSearchResults() {
+    const q = (document.getElementById('globalSearchInput')?.value || '').toLowerCase().trim();
+    const wrap = document.getElementById('globalSearchResults');
+    const entries = getAllCombinedEntries();
+    const keys = Object.keys(entries);
+
+    if (!q) {
+        wrap.innerHTML = '<p style="color:#64748b; font-size:12px;">Ketikkan nama siswa atau NISN untuk mencari di seluruh sekolah dan mapel tersimpan.</p>';
+        return;
+    }
+
+    const matches = [];
+    keys.forEach((k) => {
+        const item = entries[k].data;
+        const src = entries[k].source;
+        if (!item || !Array.isArray(item.dataSiswa)) return;
+
+        item.dataSiswa.forEach((s, sIdx) => {
+            const nama = String(s.nama || '').trim();
+            const nisn = String(s.nisn || '').trim();
+            if (nama.toLowerCase().includes(q) || nisn.toLowerCase().includes(q)) {
+                const valid = (s.nilai || []).filter(v => v !== null && v !== undefined && v !== '' && !isNaN(parseFloat(v))).map(v => parseFloat(v));
+                const rerata = valid.length > 0 ? Math.round(valid.reduce((a, b) => a + b, 0) / valid.length) : '-';
+                matches.push({
+                    key: k,
+                    source: src,
+                    nama,
+                    nisn,
+                    lp: s.lp || '-',
+                    rerata,
+                    sas: (s.sas !== null && s.sas !== undefined && s.sas !== '') ? s.sas : '-',
+                    sekolah: item.namaSekolah || '-',
+                    mapel: item.mapel || '-',
+                    kelas: item.kelas || '-',
+                    tp: item.tp || '-',
+                    semester: item.semester || '-',
+                    rowNo: sIdx + 1
+                });
+            }
+        });
+    });
+
+    if (matches.length === 0) {
+        wrap.innerHTML = `<p style="color:#64748b; font-size:12px;">Tidak ditemukan siswa dengan kata kunci "<strong>${escapeHtml(q)}</strong>".</p>`;
+        return;
+    }
+
+    wrap.innerHTML = matches.map(m => `
+        <div class="saved-row">
+            <div>
+                <strong>${escapeHtml(m.nama)}</strong> ${m.nisn ? `(NISN: ${escapeHtml(m.nisn)})` : ''} — <strong>${escapeHtml(m.mapel)}</strong> | Kelas ${escapeHtml(m.kelas)} | <strong>${escapeHtml(m.sekolah)}</strong> (${escapeHtml(m.tp)} / ${escapeHtml(m.semester)})
+                <br><span style="font-size:11.5px; color:#64748b;">Rerata Sumatif: <strong>${escapeHtml(m.rerata)}</strong> | SAS: <strong>${escapeHtml(m.sas)}</strong> <span class="src-tag ${m.source === 'Lokal' ? 'local-only' : ''}">${m.source}</span></span>
+            </div>
+            <button class="btn btn-blue" onclick="bukaDariGlobalSearch('${escapeAttr(m.key)}')">Buka Mapel</button>
+        </div>
+    `).join('');
+}
+
+function bukaDariGlobalSearch(key) {
+    document.getElementById('modalGlobalSearch').style.display = 'none';
+    muatMapel(key, false);
 }
 
 function bukaModalSalinSiswa() {
