@@ -5,11 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Daftar Nilai Kurikulum Merdeka - Complete School Suite</title>
 
-    <!-- Favicon Tab Browser & Perangkat -->
     <link rel="icon" type="image/jpeg" href="./logo.jpg">
     <link rel="apple-touch-icon" href="./logo.jpg">
 
-    <!-- Meta Tag Pratinjau Share WhatsApp (Open Graph) -->
     <meta name="description" content="Aplikasi Daftar Nilai Kurikulum Merdeka, Leger Kelas, Analisis Ketuntasan, Cetak Slip Nilai, dan Ekspor Excel (.xlsx).">
     <meta property="og:type" content="website">
     <meta property="og:title" content="Daftar Nilai Kurikulum Merdeka">
@@ -176,7 +174,6 @@
         </div>
     </div>
 
-    <!-- Navigasi Cepat Antar-Kelas & Pengaturan Cetak -->
     <div class="quick-class-bar">
         <div class="btn-group">
             <strong>Pindah Cepat Kelas:</strong>
@@ -206,7 +203,6 @@
 
     <div class="app-title">DAFTAR NILAI KURIKULUM MERDEKA</div>
 
-    <!-- Metadata Panel -->
     <div class="meta-card">
         <table class="meta-table">
             <tr>
@@ -215,7 +211,7 @@
                 <td style="width: 110px; padding-left: 15px;">Mata Pelajaran</td><td style="width: 10px;">:</td>
                 <td style="width: 25%;"><input type="text" id="mapel" value="PAIBP" oninput="attachRealtimeListener(getKey()); hitungSemua();"></td>
                 <td style="width: 70px; padding-left: 15px;">Kelas</td><td style="width: 10px;">:</td>
-                <td><input type="text" id="kelas" value="5" oninput="updateFaseInfo(); attachRealtimeListener(getKey()); hitungSemua();"></td>
+                <td><input type="text" id="kelas" value="5" oninput="this.value=this.value.trim(); updateFaseInfo(); attachRealtimeListener(getKey()); hitungSemua();"></td>
             </tr>
             <tr>
                 <td>Tahun Pelajaran</td><td>:</td>
@@ -260,7 +256,6 @@
         </table>
     </div>
 
-    <!-- Ringkasan Statistik Kelas -->
     <div class="stats-grid">
         <div class="stat-card"><div class="stat-val" id="stRerata">0</div><div class="stat-lbl">Rata-Rata Kelas</div></div>
         <div class="stat-card"><div class="stat-val" id="stMaxMin">0 / 0</div><div class="stat-lbl">Tertinggi / Terendah</div></div>
@@ -272,7 +267,6 @@
         </div>
     </div>
 
-    <!-- Filter & Sortir -->
     <div class="filter-bar">
         <div class="search-wrap">
             <input type="text" id="searchBox" class="search-inp" placeholder="🔍 Cari nama atau NISN..." oninput="renderBody()">
@@ -286,7 +280,6 @@
         </div>
     </div>
 
-    <!-- Tabel Utama -->
     <div class="table-responsive">
         <table class="nilai-table">
             <thead id="theadNilai"></thead>
@@ -295,7 +288,6 @@
         </table>
     </div>
 
-    <!-- Signatures -->
     <div class="print-signature">
         <div class="sig-box">
             <p>Mengetahui,<br>Kepala Sekolah</p>
@@ -310,10 +302,8 @@
     </div>
 </div>
 
-<!-- Container Cetak Massal Slip -->
 <div id="printAllSlipsContainer" class="print-all-slips" style="display:none;"></div>
 
-<!-- Modal Salin Siswa dari Mapel Lain -->
 <div id="modalSalinSiswa" class="modal">
     <div class="modal-box" style="max-width:560px;">
         <h3 style="margin-top:0;">👥 Salin Daftar Siswa dari Mapel Tersimpan</h3>
@@ -325,7 +315,6 @@
     </div>
 </div>
 
-<!-- Modal Preset TP / Fase -->
 <div id="modalPresetTP" class="modal">
     <div class="modal-box" style="max-width:560px;">
         <h3 style="margin-top:0;">📚 Preset Materi / TP Berdasarkan Fase</h3>
@@ -352,7 +341,6 @@
     </div>
 </div>
 
-<!-- Modal Leger Kelas -->
 <div id="modalLeger" class="modal">
     <div class="modal-box" style="max-width:920px;">
         <h3 style="margin-top:0;">📊 Leger Nilai Gabungan Kelas</h3>
@@ -365,7 +353,6 @@
     </div>
 </div>
 
-<!-- Modal Mapel Tersimpan -->
 <div id="modalSaved" class="modal">
     <div class="modal-box">
         <h3 style="margin-top:0;">📂 Daftar Mapel Tersimpan</h3>
@@ -376,7 +363,6 @@
     </div>
 </div>
 
-<!-- Modal Impor Siswa Text -->
 <div id="modalImpor" class="modal">
     <div class="modal-box">
         <h3 style="margin-top:0;">📋 Copy-Paste Siswa dari Excel</h3>
@@ -389,7 +375,6 @@
     </div>
 </div>
 
-<!-- Modal Slip Rapor Individu -->
 <div id="modalSlip" class="modal">
     <div class="modal-box" style="max-width:550px;">
         <h3 style="margin-top:0; text-align:center;">📄 SLIP REKAPITULASI RAPOR SISWA</h3>
@@ -633,18 +618,20 @@ function resetToEmptyClassSheet(targetKelas) {
 
 function pindahCepatKelas(targetKelas) {
     if (!targetKelas) return;
-    document.getElementById('kelas').value = targetKelas;
+    const cleanKelas = String(targetKelas).trim();
+    document.getElementById('kelas').value = cleanKelas;
     updateFaseInfo();
 
     const searchBox = document.getElementById('searchBox');
     if (searchBox) searchBox.value = '';
 
-    const matchedKey = findMatchingKeyForClass(targetKelas);
+    const matchedKey = findMatchingKeyForClass(cleanKelas);
 
     if (matchedKey) {
-        muatMapel(matchedKey, true);
+        muatMapel(matchedKey, false);
     } else {
-        resetToEmptyClassSheet(targetKelas);
+        resetToEmptyClassSheet(cleanKelas);
+        alert(`Kelas ${cleanKelas} belum memiliki data tersimpan. Silakan input data siswa lalu klik Simpan Mapel.`);
     }
     document.getElementById('quickKelas').value = "";
 }
@@ -1426,7 +1413,7 @@ function applyPayloadToForm(item) {
     if (item.namaSekolah) document.getElementById('namaSekolah').value = item.namaSekolah;
     document.getElementById('mapel').value = item.mapel;
     document.getElementById('tp').value = item.tp;
-    document.getElementById('kelas').value = String(item.kelas ?? '');
+    document.getElementById('kelas').value = String(item.kelas ?? '').trim();
     document.getElementById('semester').value = item.semester;
     document.getElementById('kkm').value = item.kkm || 75;
     if (item.bobot) document.getElementById('bobot').value = item.bobot;
@@ -1454,7 +1441,8 @@ function muatMapel(key, silent = false) {
     attachRealtimeListener(getKey());
     tutupModalTersimpan();
     if (!silent) {
-        alert(`Berhasil membuka data Mapel ${item.mapel} Kelas ${item.kelas}`);
+        const jml = Array.isArray(item.dataSiswa) ? item.dataSiswa.length : 0;
+        alert(`Berhasil memuat data Mapel ${item.mapel} Kelas ${item.kelas} (${jml} siswa)`);
     }
 }
 
