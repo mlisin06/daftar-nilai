@@ -141,7 +141,8 @@
             left: 0;
             z-index: 15;
             background-color: var(--bg-card);
-            box-shadow: 2px 0 4px rgba(15, 23, 42, 0.08);
+            border-right: 2px solid #2563eb !important;
+            box-shadow: 3px 0 6px rgba(15, 23, 42, 0.12);
         }
         thead .sticky-col-nama {
             z-index: 25;
@@ -149,6 +150,10 @@
         }
         tbody tr:hover .sticky-col-nama {
             background-color: var(--bg-panel);
+        }
+        body.dark-mode .sticky-col-nama {
+            border-right-color: #60a5fa !important;
+            box-shadow: 3px 0 8px rgba(0, 0, 0, 0.35);
         }
 
         .bg-blue-hdr { background-color: var(--hdr-blue); color: #ffffff; font-weight: bold; }
@@ -185,6 +190,8 @@
         .leger-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 10px; }
         .leger-table th, .leger-table td { border: 1px solid var(--border-color); padding: 6px; text-align: center; }
         .leger-table th { background: var(--hdr-blue); color: #fff; }
+        .leger-below-kkm { background-color: #fecdd3 !important; color: #9f1239 !important; font-weight: 700; }
+        body.dark-mode .leger-below-kkm { background-color: #881337 !important; color: #ffe4e6 !important; }
 
         .remedial-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin-top: 10px; }
         .remedial-card { background: var(--bg-panel); border: 1px solid #cbd5e1; border-radius: 6px; padding: 12px; }
@@ -231,7 +238,7 @@
             body:not(.printing-leger) { padding: 0; background: #fff; color: #000; }
             body:not(.printing-leger) .container { box-shadow: none; padding: 0; background: #fff; }
             body:not(.printing-leger) .table-responsive { border: none; overflow: visible; }
-            body:not(.printing-leger) .sticky-col-nama { position: static; box-shadow: none; }
+            body:not(.printing-leger) .sticky-col-nama { position: static; box-shadow: none; border-right: none !important; }
             body:not(.printing-leger) .print-signature { display: flex; }
             body:not(.printing-leger) input { border: none !important; }
             body:not(.printing-leger) .print-all-slips { display: block !important; }
@@ -299,7 +306,7 @@
                 <option value="6">Kelas 6 (Fase C)</option>
             </select>
             <span id="faseBadge" style="font-weight:700; color:#1d4ed8;">Fase C (Kelas 5–6)</span>
-            <span style="font-size:11px; color:#475569;">• Tips: Tekan <strong>Enter</strong> pindah baris, <strong>Shift+Enter</strong> naik baris, <strong>Paste</strong> kolom Hadir dari Excel, <strong>Alt+S</strong> simpan.</span>
+            <span style="font-size:11px; color:#475569;">• Tips: <strong>Enter/Panah</strong> pindah sel, <strong>Paste</strong> dari Excel, <strong>Alt+S</strong> simpan.</span>
         </div>
         <div class="btn-group">
             <strong>Tata Letak Cetak:</strong>
@@ -418,7 +425,7 @@
 
     <div class="filter-bar">
         <div class="search-wrap">
-            <input type="text" id="searchBox" class="search-inp" placeholder="🔍 Cari nama atau NISN..." oninput="renderBody()">
+            <input type="text" id="searchBox" class="search-inp" placeholder="🔍 Cari nama atau NISN..." oninput="renderBody(); syncStickyScrollbars();">
             <button class="btn btn-gray" style="padding:6px 9px;" title="Bersihkan Pencarian" onclick="resetPencarian()">✕</button>
         </div>
         <div class="btn-group">
@@ -801,6 +808,7 @@ let isReviewMode = false;
 let isFocusMode = false;
 let legerExportRows = [];
 let legerExportHeaders = [];
+let legerKkmThreshold = 75;
 let lastRemedialText = '';
 let isSyncingScroll = false;
 
@@ -916,8 +924,7 @@ window.addEventListener('keydown', function (e) {
 });
 
 function handleScoreKeyDown(e, selectorClass) {
-    if (e.key !== 'Enter') return;
-    e.preventDefault();
+    if (!['Enter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return;
     const currentTr = e.target.closest('tr');
     if (!currentTr) return;
     const allRows = Array.from(document.querySelectorAll('#tbodyNilai tr'));
@@ -927,17 +934,50 @@ function handleScoreKeyDown(e, selectorClass) {
     const currentInputsInRow = Array.from(currentTr.querySelectorAll(`.${selectorClass}`));
     const colIdx = currentInputsInRow.indexOf(e.target);
 
-    const step = e.shiftKey ? -1 : 1;
-    let nextPos = curPos + step;
-    while (nextPos >= 0 && nextPos < allRows.length) {
-        const targetInputs = allRows[nextPos].querySelectorAll(`.${selectorClass}`);
-        const targetEl = targetInputs[colIdx];
-        if (targetEl && !targetEl.disabled) {
-            targetEl.focus();
-            targetEl.select();
-            break;
+    if (e.key === 'Enter' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        const step = (e.key === 'Enter' && e.shiftKey) ? -1 : 1;
+        let nextPos = curPos + step;
+        while (nextPos >= 0 && nextPos < allRows.length) {
+            const targetInputs = allRows[nextPos].querySelectorAll(`.${selectorClass}`);
+            const targetEl = targetInputs[colIdx];
+            if (targetEl && !targetEl.disabled) {
+                targetEl.focus();
+                targetEl.select();
+                break;
+            }
+            nextPos += step;
         }
-        nextPos += step;
+        return;
+    }
+
+    if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        let nextPos = curPos - 1;
+        while (nextPos >= 0) {
+            const targetInputs = allRows[nextPos].querySelectorAll(`.${selectorClass}`);
+            const targetEl = targetInputs[colIdx];
+            if (targetEl && !targetEl.disabled) {
+                targetEl.focus();
+                targetEl.select();
+                break;
+            }
+            nextPos--;
+        }
+        return;
+    }
+
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        const rowEditableInputs = Array.from(currentTr.querySelectorAll('input.cell-inp:not([readonly]):not(:disabled)'));
+        const curEditableIdx = rowEditableInputs.indexOf(e.target);
+        if (curEditableIdx === -1) return;
+        const delta = e.key === 'ArrowRight' ? 1 : -1;
+        const nextEditable = rowEditableInputs[curEditableIdx + delta];
+        if (nextEditable) {
+            e.preventDefault();
+            nextEditable.focus();
+            nextEditable.select();
+        }
     }
 }
 
@@ -1512,9 +1552,9 @@ function renderBody() {
                 <td class="col-pilih"><input type="checkbox" class="row-check slip-row-check" ${isChecked} onchange="toggleSlipSelection(${index}, this.checked)"></td>
                 <td>${index + 1}</td>
                 <td><input type="text" class="cell-inp" value="${index + 1}" readonly></td>
-                <td><input type="text" class="cell-inp" value="${escapeAttr(siswa.nisn || '')}" ${isReviewMode ? 'disabled' : ''} oninput="dataSiswa[${index}].nisn=this.value; isDataChanged=true;"></td>
-                <td class="text-left sticky-col-nama"><input type="text" class="cell-inp nama-inp" value="${escapeAttr(siswa.nama || '')}" ${isReviewMode ? 'disabled' : ''} oninput="dataSiswa[${index}].nama=this.value; isDataChanged=true;"></td>
-                <td><input type="text" class="cell-inp" value="${escapeAttr(siswa.lp || '')}" ${isReviewMode ? 'disabled' : ''} oninput="dataSiswa[${index}].lp=this.value.trim().toUpperCase(); this.value=dataSiswa[${index}].lp; isDataChanged=true; hitungSemua();"></td>
+                <td><input type="text" class="cell-inp" value="${escapeAttr(siswa.nisn || '')}" ${isReviewMode ? 'disabled' : ''} oninput="dataSiswa[${index}].nisn=this.value; isDataChanged=true;" onkeydown="handleScoreKeyDown(event, 'cell-inp')"></td>
+                <td class="text-left sticky-col-nama"><input type="text" class="cell-inp nama-inp" value="${escapeAttr(siswa.nama || '')}" ${isReviewMode ? 'disabled' : ''} oninput="dataSiswa[${index}].nama=this.value; isDataChanged=true;" onkeydown="handleScoreKeyDown(event, 'nama-inp')"></td>
+                <td><input type="text" class="cell-inp" value="${escapeAttr(siswa.lp || '')}" ${isReviewMode ? 'disabled' : ''} oninput="dataSiswa[${index}].lp=this.value.trim().toUpperCase(); this.value=dataSiswa[${index}].lp; isDataChanged=true; hitungSemua();" onkeydown="handleScoreKeyDown(event, 'cell-inp')"></td>
                 ${nilaisTd}
                 <td class="cell-akhir-sumatif" style="font-weight:bold; background:var(--bg-panel);">-</td>
                 <td><input type="number" class="cell-inp val-sas ${sasInvalidCls}" value="${sasRaw}" min="0" max="100" ${isReviewMode ? 'disabled' : ''} oninput="updateDataSiswa(${index})" onkeydown="handleScoreKeyDown(event, 'val-sas')" onpaste="handlePasteSas(event, ${index})"></td>
@@ -1803,6 +1843,7 @@ function hitungSemua() {
 
     const footerColspan = (isFocusMode ? 4 : (isReviewMode ? 7 : 8)) + (attActive ? 2 : 0);
     renderFooterStats(sumatifTotals, sumatifCounts, sumatifUnderKkm, footerColspan);
+    syncStickyScrollbars();
 }
 
 function renderFooterStats(totals, counts, underKkm, rightColspan = 8) {
@@ -2037,18 +2078,27 @@ function buildLegerData(sekolahAktifNorm, kelasAktif, tpAktif, semAktif) {
     return { mapelItems, headers, rows };
 }
 
+function formatLegerCellHtml(val, colIdx, headersLen, kkm) {
+    const isScoreCol = colIdx >= 4 && colIdx < headersLen - 1;
+    const numVal = (typeof val === 'number' && !isNaN(val)) ? val : parseFloat(val);
+    const cls = (isScoreCol && !isNaN(numVal) && numVal < kkm) ? ' class="leger-below-kkm"' : '';
+    return `<td${cls}>${escapeHtml(val)}</td>`;
+}
+
 function bukaModalLeger() {
     const sekolahAktifNorm = sanitizeFirebasePathSegment(document.getElementById('namaSekolah').value);
     const sekolahLabel = document.getElementById('namaSekolah').value.trim();
     const kelasAktif = document.getElementById('kelas').value.trim();
     const tpAktif = document.getElementById('tp').value.trim();
     const semAktif = document.getElementById('semester').value.trim();
+    const kkmAktif = isNaN(parseFloat(document.getElementById('kkm').value)) ? 75 : parseFloat(document.getElementById('kkm').value);
+    legerKkmThreshold = kkmAktif;
 
     const { mapelItems, headers, rows } = buildLegerData(sekolahAktifNorm, kelasAktif, tpAktif, semAktif);
     legerExportHeaders = headers;
     legerExportRows = rows;
 
-    document.getElementById('legerInfo').textContent = `${sekolahLabel} | Kelas ${kelasAktif} | TP ${tpAktif} | Semester ${semAktif} — Mapel tersimpan ditemukan: ${mapelItems.length}`;
+    document.getElementById('legerInfo').textContent = `${sekolahLabel} | Kelas ${kelasAktif} | TP ${tpAktif} | Semester ${semAktif} | KKM: ${kkmAktif} — Mapel tersimpan ditemukan: ${mapelItems.length}`;
     const wrap = document.getElementById('legerTableWrap');
 
     if (mapelItems.length === 0) {
@@ -2058,7 +2108,7 @@ function bukaModalLeger() {
     }
 
     let thHtml = headers.map(h => `<th>${escapeHtml(h)}</th>`).join('');
-    let trHtml = rows.map(r => `<tr>${r.map(c => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`).join('');
+    let trHtml = rows.map(r => `<tr>${r.map((c, cIdx) => formatLegerCellHtml(c, cIdx, headers.length, kkmAktif)).join('')}</tr>`).join('');
 
     wrap.innerHTML = `<table class="leger-table"><thead><tr>${thHtml}</tr></thead><tbody>${trHtml}</tbody></table>`;
     document.getElementById('modalLeger').style.display = 'flex';
@@ -2075,7 +2125,7 @@ function cetakLegerLangsung() {
     const semAktif = document.getElementById('semester').value.trim();
 
     const thHtml = legerExportHeaders.map(h => `<th>${escapeHtml(h)}</th>`).join('');
-    const trHtml = legerExportRows.map(r => `<tr>${r.map(c => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`).join('');
+    const trHtml = legerExportRows.map(r => `<tr>${r.map((c, cIdx) => formatLegerCellHtml(c, cIdx, legerExportHeaders.length, legerKkmThreshold)).join('')}</tr>`).join('');
 
     const printWrap = document.getElementById('printLegerContainer');
     printWrap.innerHTML = `
