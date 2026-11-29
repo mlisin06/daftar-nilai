@@ -775,7 +775,7 @@ function renderBody() {
 
         let nilaisTd = '';
         for (let i = 0; i < jumlahMateri; i++) {
-            const val = siswa.nilai[i] !== undefined && siswa.nilai[i] !== null ? siswa.nilai[i] : '';
+            const val = (Array.isArray(siswa.nilai) && siswa.nilai[i] !== undefined && siswa.nilai[i] !== null) ? siswa.nilai[i] : '';
             nilaisTd += `<td><input type="number" class="cell-inp val-sumatif" value="${val}" min="0" max="100" oninput="updateDataSiswa(${index})" onpaste="handlePasteNilai(event, ${index}, ${i})"></td>`;
         }
 
@@ -898,6 +898,7 @@ function assignRanks(values, mode) {
 }
 
 function hitungSemua() {
+    const listSiswa = Array.isArray(dataSiswa) ? dataSiswa : [];
     const kkmInput = parseFloat(document.getElementById('kkm').value);
     const kkm = isNaN(kkmInput) ? 75 : kkmInput;
     const bobotVal = document.getElementById('bobot').value.split(':');
@@ -913,7 +914,8 @@ function hitungSemua() {
     let sumatifCounts = Array(jumlahMateri).fill(0);
     let sumatifUnderKkm = Array(jumlahMateri).fill(0);
 
-    dataSiswa.forEach((siswa, index) => {
+    listSiswa.forEach((siswa, index) => {
+        if (!siswa) return;
         const genderNorm = String(siswa.lp || '').trim().toUpperCase();
         if (genderNorm === 'L') countL++;
         if (genderNorm === 'P') countP++;
@@ -936,7 +938,8 @@ function hitungSemua() {
             }
         });
 
-        const validNilai = (siswa.nilai || []).filter(v => v !== null && !isNaN(v));
+        const nilaiArr = Array.isArray(siswa.nilai) ? siswa.nilai : [];
+        const validNilai = nilaiArr.filter(v => v !== null && !isNaN(v));
         let rerataSumatif = 0;
         if (validNilai.length > 0) rerataSumatif = validNilai.reduce((a, b) => a + b, 0) / validNilai.length;
 
@@ -944,7 +947,7 @@ function hitungSemua() {
 
         let maxVal = -1, maxIdx = -1, belowKkmMateri = [];
         if (validNilai.length > 0) {
-            siswa.nilai.forEach((val, i) => {
+            nilaiArr.forEach((val, i) => {
                 if (val !== null && !isNaN(val)) {
                     if (val > maxVal) { maxVal = val; maxIdx = i; }
                     if (val < kkm) belowKkmMateri.push((materiList[i] || `Materi ${i+1}`).trim());
@@ -985,11 +988,12 @@ function hitungSemua() {
     document.getElementById('stRerata').innerText = countRapor > 0 ? (totRapor / countRapor).toFixed(1) : '0';
     document.getElementById('stMaxMin').innerText = countRapor > 0 ? `${maxRapor} / ${minRapor}` : '0 / 0';
     document.getElementById('stTuntas').innerText = countRapor > 0 ? `${Math.round((countTuntas/countRapor)*100)}%` : '0%';
-    document.getElementById('stTotalSiswa').innerText = `${dataSiswa.length} Siswa`;
+    document.getElementById('stTotalSiswa').innerText = `${listSiswa.length} Siswa`;
     document.getElementById('stGender').innerText = `${countL} L / ${countP} P`;
 
     const rankMap = assignRanks(nilairaporList, rankMode);
-    dataSiswa.forEach((siswa, index) => {
+    listSiswa.forEach((siswa, index) => {
+        if (!siswa) return;
         const tr = document.querySelector(`tr[data-siswa-index="${index}"]`);
         if (!tr) return;
         const rankCell = tr.querySelector('.cell-ranking');
@@ -1223,26 +1227,28 @@ function lembarBaru() {
 function bukaModalImpor() { document.getElementById('modalImpor').style.display = 'flex'; }
 function tutupModalImpor() { document.getElementById('modalImpor').style.display = 'none'; }
 function prosesImporMassal() {
-    const raw = document.getElementById('txtImpor').value.replace(/\r/g, '').trim();
-    if (!raw) return tutupModalImpor();
+    const raw = document.getElementById('txtImpor').value.replace(/\r/g, '');
+    if (!raw.trim()) return tutupModalImpor();
     const searchBox = document.getElementById('searchBox');
     if (searchBox) searchBox.value = '';
 
     let added = 0;
     raw.split('\n').forEach(line => {
-        const trimmedLine = line.trim();
-        if (!trimmedLine) return;
-        let parts = trimmedLine.includes('\t') ? trimmedLine.split('\t') : trimmedLine.split(/\s{2,}/);
+        const cleanedLine = line.replace(/\u00A0/g, ' ').trim();
+        if (!cleanedLine) return;
+        let parts = cleanedLine.includes('\t') ? cleanedLine.split('\t') : cleanedLine.split(/\s{2,}/);
+        parts = parts.map(p => p.trim());
+
         let nisnVal = '';
         let namaVal = '';
         let lpVal = 'L';
 
         if (parts.length >= 2) {
-            nisnVal = (parts[0] || '').trim();
-            namaVal = (parts[1] || '').trim();
-            lpVal = parts[2] ? parts[2].trim().toUpperCase() : 'L';
+            nisnVal = parts[0] || '';
+            namaVal = parts[1] || '';
+            lpVal = parts[2] ? parts[2].toUpperCase() : 'L';
         } else {
-            namaVal = trimmedLine;
+            namaVal = parts[0] || '';
         }
 
         if (namaVal || nisnVal) {
@@ -1339,6 +1345,17 @@ function getKey() {
 
 function simpanData() {
     const key = getKey();
+    const cleanSiswa = (Array.isArray(dataSiswa) ? dataSiswa : []).map(s => ({
+        nisn: String(s.nisn || '').trim(),
+        nama: String(s.nama || '').trim(),
+        lp: String(s.lp || 'L').trim().toUpperCase() === 'P' ? 'P' : 'L',
+        nilai: Array.from({ length: jumlahMateri }, (_, idx) => {
+            const v = Array.isArray(s.nilai) ? s.nilai[idx] : null;
+            return (v !== undefined && v !== null && v !== '' && !isNaN(parseFloat(v))) ? parseFloat(v) : null;
+        }),
+        sas: (s.sas !== undefined && s.sas !== null && s.sas !== '' && !isNaN(parseFloat(s.sas))) ? parseFloat(s.sas) : null
+    }));
+
     const payload = {
         schemaVersion: SCHEMA_VERSION,
         updatedAt: new Date().toISOString(),
@@ -1355,7 +1372,7 @@ function simpanData() {
         kotaTgl: document.getElementById('kotaTgl').value,
         namaGuru: document.getElementById('namaGuru').value,
         nipGuru: document.getElementById('nipGuru').value,
-        jumlahMateri, materiList, dataSiswa
+        jumlahMateri, materiList, dataSiswa: cleanSiswa
     };
     try {
         localStorage.setItem(key, JSON.stringify(payload));
@@ -1426,7 +1443,7 @@ function applyPayloadToForm(item) {
 
     jumlahMateri = item.jumlahMateri || 3;
     materiList = Array.isArray(item.materiList) && item.materiList.length ? item.materiList : ["Materi 1", "Materi 2", "Materi 3"];
-    dataSiswa = Array.isArray(item.dataSiswa) ? item.dataSiswa : [];
+    dataSiswa = Array.isArray(item.dataSiswa) ? item.dataSiswa.filter(Boolean) : [];
     renderAll();
     isDataChanged = false;
 }
