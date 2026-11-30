@@ -1470,6 +1470,7 @@ function renderAll() {
     syncFocusButtonText();
     renderHeader();
     renderBody();
+    bindTbodyPasteHandler();
     hitungSemua();
     syncStickyScrollbars();
 }
@@ -1534,7 +1535,7 @@ function renderBody() {
             const val = (Array.isArray(siswa.nilai) && siswa.nilai[i] !== undefined && siswa.nilai[i] !== null) ? siswa.nilai[i] : '';
             const numCheck = parseFloat(val);
             const invalidCls = (val !== '' && (isNaN(numCheck) || numCheck < 0 || numCheck > 100)) ? 'invalid-score' : '';
-            nilaisTd += `<td><input type="number" class="cell-inp val-sumatif ${invalidCls}" value="${val}" min="0" max="100" ${isReviewMode ? 'disabled' : ''} oninput="updateDataSiswa(${index})" onkeydown="handleScoreKeyDown(event, 'val-sumatif')" onpaste="handlePasteNilai(event, ${index}, ${i})"></td>`;
+            nilaisTd += `<td><input type="number" class="cell-inp val-sumatif ${invalidCls}" value="${val}" min="0" max="100" ${isReviewMode ? 'disabled' : ''} oninput="updateDataSiswa(${index})" onkeydown="handleScoreKeyDown(event, 'val-sumatif')"></td>`;
         }
 
         const sasRaw = (siswa.sas !== null && siswa.sas !== undefined) ? siswa.sas : '';
@@ -1542,7 +1543,7 @@ function renderBody() {
         const sasInvalidCls = (sasRaw !== '' && (isNaN(sasNum) || sasNum < 0 || sasNum > 100)) ? 'invalid-score' : '';
         const hadirRaw = (siswa.hadir !== null && siswa.hadir !== undefined) ? siswa.hadir : '';
         const attCells = attActive
-            ? `<td class="col-att"><input type="number" class="cell-inp val-hadir" value="${hadirRaw}" min="0" ${isReviewMode ? 'disabled' : ''} oninput="updateDataSiswa(${index})" onkeydown="handleScoreKeyDown(event, 'val-hadir')" onpaste="handlePasteHadir(event, ${index})"></td>
+            ? `<td class="col-att"><input type="number" class="cell-inp val-hadir" value="${hadirRaw}" min="0" ${isReviewMode ? 'disabled' : ''} oninput="updateDataSiswa(${index})" onkeydown="handleScoreKeyDown(event, 'val-hadir')"></td>
                <td class="col-att cell-adj-hadir" style="background:var(--bg-panel);">0</td>`
             : '';
         const isChecked = selectedSlipIndices.has(index) ? 'checked' : '';
@@ -1557,7 +1558,7 @@ function renderBody() {
                 <td><input type="text" class="cell-inp" value="${escapeAttr(siswa.lp || '')}" ${isReviewMode ? 'disabled' : ''} oninput="dataSiswa[${index}].lp=this.value.trim().toUpperCase(); this.value=dataSiswa[${index}].lp; isDataChanged=true; hitungSemua();" onkeydown="handleScoreKeyDown(event, 'cell-inp')"></td>
                 ${nilaisTd}
                 <td class="cell-akhir-sumatif" style="font-weight:bold; background:var(--bg-panel);">-</td>
-                <td><input type="number" class="cell-inp val-sas ${sasInvalidCls}" value="${sasRaw}" min="0" max="100" ${isReviewMode ? 'disabled' : ''} oninput="updateDataSiswa(${index})" onkeydown="handleScoreKeyDown(event, 'val-sas')" onpaste="handlePasteSas(event, ${index})"></td>
+                <td><input type="number" class="cell-inp val-sas ${sasInvalidCls}" value="${sasRaw}" min="0" max="100" ${isReviewMode ? 'disabled' : ''} oninput="updateDataSiswa(${index})" onkeydown="handleScoreKeyDown(event, 'val-sas')"></td>
                 <td class="cell-max-tp" style="font-weight:bold; background:var(--bg-panel);">-</td>
                 ${attCells}
                 <td class="cell-nilai-rapor" style="font-weight:bold; background:var(--bg-panel);">-</td>
@@ -1573,97 +1574,124 @@ function renderBody() {
     syncSlipSelectionButton();
 }
 
-function handlePasteNilai(e, startRowIdx, startColIdx) {
-    if (isReviewMode) return;
-    const text = (e.clipboardData || window.clipboardData).getData('text');
-    if (!text || (!text.includes('\t') && !text.includes('\n'))) return;
+function parseClipboardRows(text) {
+    const normalized = String(text ?? '')
+        .replace(/\r\n/g, '\n')
+        .replace(/\r/g, '\n');
+    const lines = normalized.split('\n');
+    while (lines.length > 0 && lines[lines.length - 1] === '') {
+        lines.pop();
+    }
+    return lines;
+}
 
-    e.preventDefault();
-    const rows = text.replace(/\r/g, '').split('\n').filter(r => r.length > 0);
+function parseCellNumber(val) {
+    const clean = String(val ?? '').trim().replace(/\u00A0/g, '').replace(',', '.');
+    if (clean === '') return null;
+    const num = parseFloat(clean);
+    return isNaN(num) ? null : num;
+}
 
-    rows.forEach((rowStr, rOffset) => {
-        const targetRow = startRowIdx + rOffset;
-        if (targetRow >= dataSiswa.length) return;
+function bindTbodyPasteHandler() {
+    const tbody = document.getElementById('tbodyNilai');
+    if (!tbody || tbody.dataset.pasteBound === '1') return;
+    tbody.dataset.pasteBound = '1';
 
-        const cols = rowStr.split('\t');
-        cols.forEach((cellStr, cOffset) => {
-            const targetCol = startColIdx + cOffset;
-            if (targetCol >= jumlahMateri) return;
+    tbody.addEventListener('paste', function (e) {
+        if (isReviewMode) return;
+        const target = e.target;
+        if (!target || !target.classList || !target.classList.contains('cell-inp')) return;
 
-            const cleaned = cellStr.trim().replace(',', '.');
-            if (cleaned === '') {
-                dataSiswa[targetRow].nilai[targetCol] = null;
-            } else {
-                const num = parseFloat(cleaned);
-                if (!isNaN(num)) {
-                    dataSiswa[targetRow].nilai[targetCol] = num;
+        const tr = target.closest('tr[data-siswa-index]');
+        if (!tr) return;
+        const startRowIdx = parseInt(tr.getAttribute('data-siswa-index'), 10);
+        if (isNaN(startRowIdx) || !dataSiswa[startRowIdx]) return;
+
+        const clipboard = e.clipboardData || window.clipboardData;
+        const text = clipboard ? clipboard.getData('text/plain') || clipboard.getData('text') : '';
+        if (!text) return;
+
+        const rows = parseClipboardRows(text);
+        const isMulti = text.includes('\t') || rows.length > 1;
+        if (!isMulti) return;
+
+        e.preventDefault();
+
+        if (target.classList.contains('val-sumatif')) {
+            const sumatifInputs = Array.from(tr.querySelectorAll('.val-sumatif'));
+            const startColIdx = sumatifInputs.indexOf(target);
+            if (startColIdx === -1) return;
+
+            let maxCols = jumlahMateri;
+            rows.forEach((rStr) => {
+                const needed = startColIdx + rStr.split('\t').length;
+                if (needed > maxCols) maxCols = needed;
+            });
+
+            if (maxCols > jumlahMateri) {
+                const addCount = maxCols - jumlahMateri;
+                for (let k = 0; k < addCount; k++) {
+                    jumlahMateri++;
+                    materiList.push(`Materi ${jumlahMateri}`);
+                    dataSiswa.forEach((s) => {
+                        if (!Array.isArray(s.nilai)) s.nilai = [];
+                        s.nilai.push(null);
+                    });
                 }
+                renderHeader();
             }
-        });
-    });
 
-    isDataChanged = true;
-    renderBody();
-    hitungSemua();
-    syncStickyScrollbars();
-}
+            rows.forEach((rStr, rOff) => {
+                const rIdx = startRowIdx + rOff;
+                if (rIdx >= dataSiswa.length) return;
+                if (!Array.isArray(dataSiswa[rIdx].nilai)) {
+                    dataSiswa[rIdx].nilai = Array(jumlahMateri).fill(null);
+                }
+                const cells = rStr.split('\t');
+                cells.forEach((cStr, cOff) => {
+                    const cIdx = startColIdx + cOff;
+                    if (cIdx >= jumlahMateri) return;
+                    dataSiswa[rIdx].nilai[cIdx] = parseCellNumber(cStr);
+                });
+            });
 
-function handlePasteSas(e, startRowIdx) {
-    if (isReviewMode) return;
-    const text = (e.clipboardData || window.clipboardData).getData('text');
-    if (!text || (!text.includes('\t') && !text.includes('\n'))) return;
-
-    e.preventDefault();
-    const rows = text.replace(/\r/g, '').split('\n').filter(r => r.length > 0);
-
-    rows.forEach((rowStr, rOffset) => {
-        const targetRow = startRowIdx + rOffset;
-        if (targetRow >= dataSiswa.length) return;
-
-        const firstCol = rowStr.split('\t')[0].trim().replace(',', '.');
-        if (firstCol === '') {
-            dataSiswa[targetRow].sas = null;
-        } else {
-            const num = parseFloat(firstCol);
-            if (!isNaN(num)) {
-                dataSiswa[targetRow].sas = num;
-            }
+            isDataChanged = true;
+            renderBody();
+            hitungSemua();
+            syncStickyScrollbars();
+            return;
         }
-    });
 
-    isDataChanged = true;
-    renderBody();
-    hitungSemua();
-    syncStickyScrollbars();
-}
+        if (target.classList.contains('val-sas')) {
+            rows.forEach((rStr, rOff) => {
+                const rIdx = startRowIdx + rOff;
+                if (rIdx >= dataSiswa.length) return;
+                const firstVal = rStr.split('\t')[0];
+                dataSiswa[rIdx].sas = parseCellNumber(firstVal);
+            });
 
-function handlePasteHadir(e, startRowIdx) {
-    if (isReviewMode || !isAttendanceEnabled()) return;
-    const text = (e.clipboardData || window.clipboardData).getData('text');
-    if (!text || (!text.includes('\t') && !text.includes('\n'))) return;
-
-    e.preventDefault();
-    const rows = text.replace(/\r/g, '').split('\n').filter(r => r.length > 0);
-
-    rows.forEach((rowStr, rOffset) => {
-        const targetRow = startRowIdx + rOffset;
-        if (targetRow >= dataSiswa.length) return;
-
-        const firstCol = rowStr.split('\t')[0].trim().replace(',', '.');
-        if (firstCol === '') {
-            dataSiswa[targetRow].hadir = null;
-        } else {
-            const num = parseFloat(firstCol);
-            if (!isNaN(num)) {
-                dataSiswa[targetRow].hadir = Math.max(0, num);
-            }
+            isDataChanged = true;
+            renderBody();
+            hitungSemua();
+            syncStickyScrollbars();
+            return;
         }
-    });
 
-    isDataChanged = true;
-    renderBody();
-    hitungSemua();
-    syncStickyScrollbars();
+        if (target.classList.contains('val-hadir') && isAttendanceEnabled()) {
+            rows.forEach((rStr, rOff) => {
+                const rIdx = startRowIdx + rOff;
+                if (rIdx >= dataSiswa.length) return;
+                const firstVal = rStr.split('\t')[0];
+                const num = parseCellNumber(firstVal);
+                dataSiswa[rIdx].hadir = num !== null ? Math.max(0, num) : null;
+            });
+
+            isDataChanged = true;
+            renderBody();
+            hitungSemua();
+            syncStickyScrollbars();
+        }
+    }, true);
 }
 
 function updateDataSiswa(index) {
@@ -2970,6 +2998,7 @@ window.onload = function() {
     updatePrintPageStyle();
     updateBackupBadge();
     renderAll();
+    bindTbodyPasteHandler();
     initFirebaseRealtime();
     attachRealtimeListener(getKey());
 };
