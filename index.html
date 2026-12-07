@@ -16,8 +16,8 @@
     <meta property="og:image:type" content="image/jpeg">
 
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
     <style id="dynamicPrintStyle">
         @page { size: A4 landscape; margin: 12mm; }
     </style>
@@ -88,6 +88,9 @@
         table.meta-table { width: 100%; border-collapse: collapse; font-size: 13px; font-weight: 700; }
         table.meta-table td { padding: 4px 6px; vertical-align: middle; }
         table.meta-table input, table.meta-table select { width: 100%; padding: 7px 8px; border: 1px solid #cbd5e1; border-radius: 4px; font-weight: 600; font-size: 12.5px; background: var(--bg-card); color: var(--text-color); }
+        .meta-combo-wrap { display: flex; gap: 4px; align-items: center; }
+        .meta-combo-wrap input { flex: 1; min-width: 0; }
+        .meta-combo-wrap select.quick-meta-select { width: 34px; flex: 0 0 34px; padding: 6px 2px; text-align: center; cursor: pointer; }
         .kkm-box { background: #fef3c7; border: 1px solid #f59e0b; padding: 4px 8px; border-radius: 4px; color: #78350f; }
 
         .att-config-box { margin-top: 10px; padding: 10px 12px; border-radius: 6px; border: 1px dashed #94a3b8; background: var(--bg-card); font-size: 12px; }
@@ -271,7 +274,7 @@
             <input type="file" id="fileXlsxImport" accept=".xlsx, .xls" style="display:none;" onchange="importXLSXFile(event)">
         </div>
         <div class="btn-group">
-            <span id="firebaseStatus" class="cloud-badge">☁️ Firebase: Menghubungkan...</span>
+            <span id="firebaseStatus" class="cloud-badge">💾 Mode Lokal (Config Firebase Belum Diisi)</span>
             <span id="lastBackupBadge" class="backup-info">🕒 Backup: Belum ada</span>
             <button class="btn btn-green edit-only-btn" title="Pintasan: Alt + S" onclick="simpanData()">💾 Simpan Mapel</button>
             <button class="btn btn-gray" onclick="bukaModalTersimpan()">📂 Mapel Tersimpan</button>
@@ -325,18 +328,36 @@
     <div class="app-title">DAFTAR NILAI KURIKULUM MERDEKA</div>
 
     <div class="meta-card">
+        <datalist id="listNamaSekolah"></datalist>
+        <datalist id="listTahunPelajaran"></datalist>
+        <datalist id="listMataPelajaran"></datalist>
         <table class="meta-table">
             <tr>
                 <td style="width: 110px;">Nama Sekolah</td><td style="width: 10px;">:</td>
-                <td style="width: 25%;"><input type="text" id="namaSekolah" value="SDN 03 Limbangan" oninput="isDataChanged=true; attachRealtimeListener(getKey());"></td>
+                <td style="width: 25%;">
+                    <div class="meta-combo-wrap">
+                        <input type="text" id="namaSekolah" list="listNamaSekolah" value="SDN 03 Limbangan" oninput="isDataChanged=true; attachRealtimeListener(getKey());">
+                        <select id="quickSelectSekolah" class="quick-meta-select" title="Pilih dari semua sekolah tersimpan" onchange="if(this.value){ document.getElementById('namaSekolah').value=this.value; this.value=''; isDataChanged=true; attachRealtimeListener(getKey()); }"></select>
+                    </div>
+                </td>
                 <td style="width: 110px; padding-left: 15px;">Mata Pelajaran</td><td style="width: 10px;">:</td>
-                <td style="width: 25%;"><input type="text" id="mapel" value="PAIBP" oninput="isDataChanged=true; attachRealtimeListener(getKey()); hitungSemua();"></td>
+                <td style="width: 25%;">
+                    <div class="meta-combo-wrap">
+                        <input type="text" id="mapel" list="listMataPelajaran" value="PAIBP" oninput="isDataChanged=true; attachRealtimeListener(getKey()); hitungSemua();">
+                        <select id="quickSelectMapel" class="quick-meta-select" title="Pilih dari semua mata pelajaran tersimpan" onchange="if(this.value){ document.getElementById('mapel').value=this.value; this.value=''; isDataChanged=true; attachRealtimeListener(getKey()); hitungSemua(); }"></select>
+                    </div>
+                </td>
                 <td style="width: 70px; padding-left: 15px;">Kelas</td><td style="width: 10px;">:</td>
                 <td><input type="text" id="kelas" value="5" oninput="this.value=this.value.trim(); updateFaseInfo(); isDataChanged=true; attachRealtimeListener(getKey()); hitungSemua();"></td>
             </tr>
             <tr>
                 <td>Tahun Pelajaran</td><td>:</td>
-                <td><input type="text" id="tp" value="2026/2027" oninput="isDataChanged=true; attachRealtimeListener(getKey()); hitungSemua();"></td>
+                <td>
+                    <div class="meta-combo-wrap">
+                        <input type="text" id="tp" list="listTahunPelajaran" value="2026/2027" oninput="isDataChanged=true; attachRealtimeListener(getKey()); hitungSemua();">
+                        <select id="quickSelectTp" class="quick-meta-select" title="Pilih dari semua tahun pelajaran tersimpan" onchange="if(this.value){ document.getElementById('tp').value=this.value; this.value=''; isDataChanged=true; attachRealtimeListener(getKey()); hitungSemua(); }"></select>
+                    </div>
+                </td>
                 <td style="padding-left: 15px;">Semester</td><td>:</td>
                 <td>
                     <select id="semester" onchange="isDataChanged=true; attachRealtimeListener(getKey()); hitungSemua()">
@@ -501,7 +522,7 @@
 <div id="modalGlobalSearch" class="modal">
     <div class="modal-box" style="max-width:860px;">
         <h3 style="margin-top:0;">🌐 Pencarian Global & Arsip Lintas Sekolah</h3>
-        <p style="font-size:12px; color:#64748b; margin-top:0;">Cari nama siswa atau NISN di seluruh sekolah, kelas, semester, dan mapel yang tersimpan (Lokal & Firebase).</p>
+        <p style="font-size:12px; color:#64748b; margin-top:0;">Cari nama siswa atau NISN di seluruh sekolah, kelas, semester, dan mapel yang tersimpan (Cloud + Lokal).</p>
         <div style="display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap;">
             <input type="text" id="globalSearchInput" class="search-inp" style="flex:1; min-width:220px;" placeholder="Ketik nama siswa atau NISN..." oninput="renderGlobalSearchResults()">
             <button class="btn btn-gray" onclick="document.getElementById('globalSearchInput').value=''; renderGlobalSearchResults();">Reset</button>
@@ -636,13 +657,13 @@
 
 <script>
 const firebaseConfig = {
-  apiKey: "AIzaSyB3IZ_GLUMfqAyr-2ZFRwaqyBV22cXO6WY",
-  authDomain: "daftar-nilai-c3f07.firebaseapp.com",
-  databaseURL: "https://daftar-nilai-c3f07-default-rtdb.asia-southeast1.firebasedatabase.app",
-  projectId: "daftar-nilai-c3f07",
-  storageBucket: "daftar-nilai-c3f07.firebasestorage.app",
-  messagingSenderId: "431746652821",
-  appId: "1:431746652821:web:6b0f1caded69430f62599c"
+    apiKey: "AIzaSyB3IZ_GLUMfqAyr-2ZFRwaqyBV22cXO6WY",
+    authDomain: "daftar-nilai-c3f07.firebaseapp.com",
+    databaseURL: "https://daftar-nilai-c3f07-default-rtdb.firebaseio.com",
+    projectId: "daftar-nilai-c3f07",
+    storageBucket: "daftar-nilai-c3f07.firebasestorage.app",
+    messagingSenderId: "431746652821",
+    appId: "1:431746652821:web:6b0f1caded69430f62599c"
 };
 
 let db = null;
@@ -682,72 +703,128 @@ function updateBackupBadge() {
     badge.textContent = `🕒 Backup: ${tgl} ${jam}`;
 }
 
+function collectAllSavedMetaSets() {
+    const sekolahSet = new Set(['SDN 03 Limbangan', 'SDN Blendung']);
+    const tpSet = new Set(['2025/2026', '2026/2027']);
+    const mapelSet = new Set(['PAIBP', 'Matematika', 'Bahasa Indonesia', 'IPAS', 'Pendidikan Pancasila']);
+
+    const entries = (typeof getAllCombinedEntries === 'function') ? getAllCombinedEntries() : {};
+    Object.keys(entries).forEach((k) => {
+        const wrapper = entries[k];
+        const item = (wrapper && wrapper.data) ? wrapper.data : wrapper;
+        if (!item || typeof item !== 'object') return;
+
+        const sk = String(item.namaSekolah || '').trim();
+        const tp = String(item.tp || '').trim();
+        const mp = String(item.mapel || '').trim();
+
+        if (sk) sekolahSet.add(sk);
+        if (tp) tpSet.add(tp);
+        if (mp) mapelSet.add(mp);
+    });
+
+    return {
+        sekolah: Array.from(sekolahSet).filter(Boolean).sort((a, b) => a.localeCompare(b, 'id')),
+        tp: Array.from(tpSet).filter(Boolean).sort((a, b) => a.localeCompare(b, 'id')),
+        mapel: Array.from(mapelSet).filter(Boolean).sort((a, b) => a.localeCompare(b, 'id'))
+    };
+}
+
+function fillDatalistOptions(datalistId, valuesArr) {
+    const dl = document.getElementById(datalistId);
+    if (!dl) return;
+    dl.innerHTML = valuesArr.map(v => `<option value="${escapeAttr(v)}"></option>`).join('');
+}
+
+function fillQuickSelectOptions(selectId, valuesArr, placeholderText) {
+    const sel = document.getElementById(selectId);
+    if (!sel) return;
+    sel.innerHTML = `<option value="">${escapeHtml(placeholderText)}</option>` +
+        valuesArr.map(v => `<option value="${escapeAttr(v)}">${escapeHtml(v)}</option>`).join('');
+}
+
+function refreshQuickMetaSuggestions() {
+    const meta = collectAllSavedMetaSets();
+    fillDatalistOptions('listNamaSekolah', meta.sekolah);
+    fillDatalistOptions('listTahunPelajaran', meta.tp);
+    fillDatalistOptions('listMataPelajaran', meta.mapel);
+
+    fillQuickSelectOptions('quickSelectSekolah', meta.sekolah, '▾ Pilih Sekolah Tersimpan');
+    fillQuickSelectOptions('quickSelectTp', meta.tp, '▾ Pilih TP Tersimpan');
+    fillQuickSelectOptions('quickSelectMapel', meta.mapel, '▾ Pilih Mapel Tersimpan');
+}
+
 function initFirebaseRealtime() {
+    refreshQuickMetaSuggestions();
     try {
+        if (!firebaseConfig.databaseURL || !firebaseConfig.apiKey) {
+            setFirebaseStatus('💾 Mode Lokal (Config Firebase Belum Diisi)');
+            return;
+        }
+        if (typeof firebase === 'undefined' || !firebase.database) {
+            setFirebaseStatus('⚠️ SDK Firebase Belum Termuat', true);
+            return;
+        }
         if (!firebase.apps.length) {
             firebase.initializeApp(firebaseConfig);
         }
         db = firebase.database();
         firebaseReady = true;
-        setFirebaseStatus('☁️ Firebase: Realtime Aktif');
-
-        db.ref('.info/connected').on('value', (snap) => {
-            if (snap.val() === true) {
-                setFirebaseStatus(isDataChanged ? '☁️ Firebase: Terhubung (Belum Disimpan)' : '☁️ Firebase: Terhubung');
-            } else {
-                setFirebaseStatus('☁️ Firebase: Mode Lokal / Offline', true);
-            }
-        });
+        setFirebaseStatus('☁️ Firebase Realtime Aktif');
 
         db.ref('daftar_nilai').on('value', (snap) => {
-            const val = snap.val();
-            cloudCache = (val && typeof val === 'object') ? val : {};
-            Object.keys(cloudCache).forEach((k) => {
-                if (k.startsWith('DN_') && cloudCache[k]) {
-                    try {
-                        localStorage.setItem(k, JSON.stringify(cloudCache[k]));
-                    } catch (e) {}
+            const val = snap.val() || {};
+            cloudCache = {};
+            Object.keys(val).forEach((k) => {
+                if (val[k] && typeof val[k] === 'object') {
+                    cloudCache[k] = val[k];
                 }
             });
-            if (!isDataChanged) {
-                const curKey = getKey();
-                const entries = getAllCombinedEntries();
-                if (entries[curKey]) {
-                    applyPayloadToForm(entries[curKey].data);
-                }
+            refreshQuickMetaSuggestions();
+            if (document.getElementById('modalSaved')?.style.display === 'flex') {
+                renderSavedList();
             }
-        }, () => {
-            setFirebaseStatus('☁️ Firebase: Cek Rules', true);
+            if (document.getElementById('modalGlobalSearch')?.style.display === 'flex') {
+                renderGlobalSearchResults();
+            }
+        }, (err) => {
+            console.warn('Firebase read error:', err);
+            setFirebaseStatus('⚠️ Firebase Terbatas / Offline', true);
         });
-    } catch (err) {
+    } catch (e) {
+        console.warn('Firebase init error:', e);
         firebaseReady = false;
-        setFirebaseStatus('☁️ Firebase: Lokal Saja', true);
+        setFirebaseStatus('⚠️ Error Inisialisasi Firebase', true);
     }
 }
 
 function attachRealtimeListener(key) {
-    if (!firebaseReady || !db || !key) return;
+    if (!firebaseReady || !db) return;
     if (activeRealtimeRef && activeRealtimeKey === key) return;
     if (activeRealtimeRef) {
         activeRealtimeRef.off();
         activeRealtimeRef = null;
-        activeRealtimeKey = null;
     }
     activeRealtimeKey = key;
-    activeRealtimeRef = db.ref('daftar_nilai/' + key);
-    activeRealtimeRef.on('value', (snap) => {
-        const remoteItem = snap.val();
-        if (!remoteItem || !remoteItem.mapel) return;
-        cloudCache[key] = remoteItem;
-        try {
-            localStorage.setItem(key, JSON.stringify(remoteItem));
-        } catch (e) {}
+    if (!key) return;
 
-        if (getKey() === key) {
-            if (!isDataChanged) {
-                applyPayloadToForm(remoteItem);
-            } else {
-                setFirebaseStatus('☁️ Firebase: Ada update cloud (simpan/muat ulang)');
+    activeRealtimeRef = db.ref(`daftar_nilai/${key}`);
+    activeRealtimeRef.on('value', (snap) => {
+        const remoteVal = snap.val();
+        if (!remoteVal || typeof remoteVal !== 'object') return;
+        cloudCache[key] = remoteVal;
+
+        const localRaw = localStorage.getItem(key);
+        let localObj = null;
+        try { localObj = localRaw ? JSON.parse(localRaw) : null; } catch (e) {}
+
+        const remoteTime = remoteVal.updatedAt ? new Date(remoteVal.updatedAt).getTime() : 0;
+        const localTime = (localObj && localObj.updatedAt) ? new Date(localObj.updatedAt).getTime() : 0;
+
+        if (!localObj || remoteTime > localTime) {
+            try { localStorage.setItem(key, JSON.stringify(remoteVal)); } catch (e) {}
+            if (!isDataChanged && document.activeElement && !['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) {
+                applyPayloadToForm(remoteVal);
             }
         }
     });
@@ -767,8 +844,19 @@ function getAllCombinedEntries() {
         }
     }
     Object.keys(cloudCache).forEach((k) => {
-        if (k.startsWith('DN_') && k !== 'DN_LAST_BACKUP_AT' && cloudCache[k] && typeof cloudCache[k] === 'object') {
-            combined[k] = { data: cloudCache[k], source: 'Cloud' };
+        const cloudItem = cloudCache[k];
+        if (!cloudItem || typeof cloudItem !== 'object') return;
+        if (!combined[k]) {
+            combined[k] = { data: cloudItem, source: 'Cloud' };
+        } else {
+            const localItem = combined[k].data;
+            const cTime = cloudItem.updatedAt ? new Date(cloudItem.updatedAt).getTime() : 0;
+            const lTime = localItem.updatedAt ? new Date(localItem.updatedAt).getTime() : 0;
+            if (cTime >= lTime) {
+                combined[k] = { data: cloudItem, source: 'Cloud + Lokal' };
+            } else {
+                combined[k] = { data: localItem, source: 'Lokal Terbaru' };
+            }
         }
     });
     return combined;
@@ -1011,7 +1099,7 @@ function toggleReviewMode() {
     if (btn) {
         btn.textContent = isReviewMode ? '✏️ Mode Edit' : '👁️ Mode Pantau';
     }
-    const lockableIds = ['namaSekolah', 'mapel', 'kelas', 'tp', 'semester', 'kkm', 'bobot', 'rankMode', 'attEnabled', 'attTotalDays', 'attFullThreshold', 'attMinThreshold', 'attBonusMax', 'attPenaltyMax', 'namaKepsek', 'nipKepsek', 'kotaTgl', 'namaGuru', 'nipGuru'];
+    const lockableIds = ['namaSekolah', 'quickSelectSekolah', 'mapel', 'quickSelectMapel', 'kelas', 'tp', 'quickSelectTp', 'semester', 'kkm', 'bobot', 'rankMode', 'attEnabled', 'attTotalDays', 'attFullThreshold', 'attMinThreshold', 'attBonusMax', 'attPenaltyMax', 'namaKepsek', 'nipKepsek', 'kotaTgl', 'namaGuru', 'nipGuru'];
     lockableIds.forEach((id) => {
         const el = document.getElementById(id);
         if (el) el.disabled = isReviewMode;
@@ -1285,7 +1373,7 @@ function renderGlobalSearchResults() {
     const keys = Object.keys(entries);
 
     if (!q) {
-        wrap.innerHTML = '<p style="color:#64748b; font-size:12px;">Ketikkan nama siswa atau NISN untuk mencari di seluruh sekolah dan mapel tersimpan.</p>';
+        wrap.innerHTML = '<p style="color:#64748b; font-size:12px;">Ketikkan nama siswa atau NISN untuk mencari di seluruh sekolah dan mapel tersimpan (Cloud + Lokal).</p>';
         return;
     }
 
@@ -1329,7 +1417,7 @@ function renderGlobalSearchResults() {
         <div class="saved-row">
             <div>
                 <strong>${escapeHtml(m.nama)}</strong> ${m.nisn ? `(NISN: ${escapeHtml(m.nisn)})` : ''} — <strong>${escapeHtml(m.mapel)}</strong> | Kelas ${escapeHtml(m.kelas)} | <strong>${escapeHtml(m.sekolah)}</strong> (${escapeHtml(m.tp)} / ${escapeHtml(m.semester)})
-                <br><span style="font-size:11.5px; color:#64748b;">Rerata Sumatif: <strong>${escapeHtml(m.rerata)}</strong> | SAS: <strong>${escapeHtml(m.sas)}</strong> <span class="src-tag ${m.source === 'Lokal' ? 'local-only' : ''}">${m.source}</span></span>
+                <br><span style="font-size:11.5px; color:#64748b;">Rerata Sumatif: <strong>${escapeHtml(m.rerata)}</strong> | SAS: <strong>${escapeHtml(m.sas)}</strong> <span class="src-tag ${m.source.includes('Cloud') ? '' : 'local-only'}">${m.source}</span></span>
             </div>
             <button class="btn btn-blue" onclick="bukaDariGlobalSearch('${escapeAttr(m.key)}')">Buka Mapel</button>
         </div>
@@ -1356,7 +1444,7 @@ function bukaModalSalinSiswa() {
             found++;
             box.innerHTML += `
                 <div class="saved-row">
-                    <div><strong>${escapeHtml(item.mapel)}</strong> - Kls ${escapeHtml(item.kelas)} (${escapeHtml(item.namaSekolah || '-')}) (${jml} siswa) <span class="src-tag ${entries[k].source === 'Lokal' ? 'local-only' : ''}">${entries[k].source}</span></div>
+                    <div><strong>${escapeHtml(item.mapel)}</strong> - Kls ${escapeHtml(item.kelas)} (${escapeHtml(item.namaSekolah || '-')}) (${jml} siswa) <span class="src-tag ${entries[k].source.includes('Cloud') ? '' : 'local-only'}">${entries[k].source}</span></div>
                     <button class="btn btn-blue" onclick="salinSiswaDariKey('${escapeAttr(k)}')">Salin ${jml} Siswa</button>
                 </div>`;
         }
@@ -2754,23 +2842,22 @@ function simpanData() {
         localStorage.setItem(key, JSON.stringify(payload));
         cloudCache[key] = payload;
         isDataChanged = false;
+        refreshQuickMetaSuggestions();
         checkStorageUsage();
+
+        if (firebaseReady && db) {
+            db.ref(`daftar_nilai/${key}`).set(payload).then(() => {
+                refreshQuickMetaSuggestions();
+                alert(`Data ${payload.namaSekolah} - Mapel ${payload.mapel} (Kelas ${payload.kelas}) berhasil disimpan ke Cloud & Lokal!`);
+            }).catch((err) => {
+                console.warn('Firebase save error:', err);
+                alert(`Data tersimpan di Lokal, namun gagal sinkron ke Firebase: ${err.message}`);
+            });
+        } else {
+            alert(`Data ${payload.namaSekolah} - Mapel ${payload.mapel} (Kelas ${payload.kelas}) berhasil disimpan ke browser lokal!`);
+        }
     } catch (e) {
         alert("Gagal menyimpan ke browser: kuota penyimpanan penuh. Silakan Backup (JSON) dan hapus mapel lama.");
-    }
-
-    if (firebaseReady && db) {
-        setFirebaseStatus('☁️ Firebase: Menyimpan...');
-        db.ref('daftar_nilai/' + key).set(payload).then(() => {
-            attachRealtimeListener(key);
-            setFirebaseStatus('☁️ Firebase: Tersinkron');
-            alert(`Data ${payload.namaSekolah} - Mapel ${payload.mapel} (Kelas ${payload.kelas}) berhasil disimpan & disinkronkan ke Firebase!`);
-        }).catch(() => {
-            setFirebaseStatus('☁️ Firebase: Gagal Sync (Tersimpan Lokal)', true);
-            alert(`Data tersimpan di browser lokal, namun gagal sinkron ke Firebase (periksa aturan Realtime Database).`);
-        });
-    } else {
-        alert(`Data ${payload.namaSekolah} - Mapel ${payload.mapel} (Kelas ${payload.kelas}) berhasil disimpan ke browser lokal!`);
     }
 }
 
@@ -2831,7 +2918,7 @@ function renderSavedList() {
         const delBtn = isReviewMode ? '' : `<button class="btn btn-red" onclick="hapusStorage('${escapeAttr(k)}')">Hapus</button>`;
         container.innerHTML += `
             <div class="saved-row">
-                <div><strong>${escapeHtml(item.mapel)}</strong> - Kls ${escapeHtml(item.kelas)} (${escapeHtml(item.namaSekolah || '-')}) (${jmlSiswa} siswa) (${escapeHtml(item.tp)} / ${escapeHtml(item.semester)}) <span class="src-tag ${src === 'Lokal' ? 'local-only' : ''}">${src}</span></div>
+                <div><strong>${escapeHtml(item.mapel)}</strong> - Kls ${escapeHtml(item.kelas)} (${escapeHtml(item.namaSekolah || '-')}) (${jmlSiswa} siswa) (${escapeHtml(item.tp)} / ${escapeHtml(item.semester)}) <span class="src-tag ${src.includes('Cloud') ? '' : 'local-only'}">${src}</span></div>
                 <div>
                     <button class="btn btn-blue" onclick="muatMapel('${escapeAttr(k)}')">Buka</button>
                     ${delBtn}
@@ -2841,6 +2928,7 @@ function renderSavedList() {
 }
 
 function bukaModalTersimpan() {
+    refreshQuickMetaSuggestions();
     renderSavedList();
     document.getElementById('modalSaved').style.display = 'flex';
 }
@@ -2872,6 +2960,7 @@ function applyPayloadToForm(item) {
     materiList = Array.isArray(item.materiList) && item.materiList.length ? item.materiList : ["Materi 1", "Materi 2", "Materi 3"];
     dataSiswa = Array.isArray(item.dataSiswa) ? item.dataSiswa.filter(Boolean) : [];
     selectedSlipIndices.clear();
+    refreshQuickMetaSuggestions();
     renderAll();
     isDataChanged = false;
 }
@@ -2894,15 +2983,16 @@ function muatMapel(key, silent = false, skipConfirm = false) {
 
 function hapusStorage(key) {
     if (isReviewMode) return;
-    if (confirm('Hapus data mapel ini dari penyimpanan lokal dan Firebase?')) {
+    if (confirm('Hapus data mapel ini dari penyimpanan lokal & cloud?')) {
         localStorage.removeItem(key);
         delete cloudCache[key];
         if (firebaseReady && db) {
-            db.ref('daftar_nilai/' + key).remove().catch(() => {});
+            db.ref(`daftar_nilai/${key}`).remove().catch(() => {});
         }
         if (getKey() === key) {
             resetToEmptyClassSheet(document.getElementById('kelas').value);
         }
+        refreshQuickMetaSuggestions();
         renderSavedList();
     }
 }
@@ -2940,10 +3030,11 @@ function importBackupJSON(e) {
                     localStorage.setItem(k, JSON.stringify(entries[k]));
                     cloudCache[k] = entries[k];
                     if (firebaseReady && db) {
-                        db.ref('daftar_nilai/' + k).set(entries[k]).catch(() => {});
+                        db.ref(`daftar_nilai/${k}`).set(entries[k]).catch(() => {});
                     }
                 }
             });
+            refreshQuickMetaSuggestions();
             alert("Data berhasil dipulihkan!"); bukaModalTersimpan();
         } catch (err) { alert("File JSON tidak valid!"); }
     };
@@ -3001,6 +3092,7 @@ function escapeHtml(str) { return String(str ?? '').replace(/&/g, '&amp;').repla
 window.onload = function() {
     updatePrintPageStyle();
     updateBackupBadge();
+    refreshQuickMetaSuggestions();
     renderAll();
     bindTbodyPasteHandler();
     initFirebaseRealtime();
